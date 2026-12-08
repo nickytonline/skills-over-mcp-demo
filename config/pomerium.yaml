@@ -1,0 +1,31 @@
+address: :8443
+runtime_flags:
+  mcp_dynamic_client_registration: true
+mcp_allowed_client_id_domains: [vscode.dev]
+authenticate_service_url: https://authenticate.localhost.pomerium.io:8443
+idp_provider: oidc
+idp_provider_url: http://keycloak.localhost.pomerium.io:8080/realms/northstar
+idp_client_id: pomerium
+idp_scopes: [openid, profile, email]
+signing_key_file: /pomerium/local/signing-private.pem
+certificate_authority_file: /pomerium/local/ca.pem
+certificates:
+  - cert: /pomerium/local/tls.pem
+    key: /pomerium/local/tls-key.pem
+jwt_claims_headers:
+  groups: groups
+  email: email
+routes:
+  - from: https://skills.localhost.pomerium.io:8443
+    to: http://mcp:3000
+    name: Northstar team skills
+    pass_identity_headers: true
+    mcp:
+      server:
+        path: /mcp
+        max_request_bytes: 65536
+    policy:
+      - allow:
+          and:
+            - domain:
+                is: example.com
