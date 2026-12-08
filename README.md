@@ -66,6 +66,17 @@ npm run inspect
 
 Signing out between personas: visit `https://skills.localhost.pomerium.io:8443/.pomerium/sign_out`.
 
+## End-to-end tests
+
+Browser tests drive the MCP Inspector UI through a real Pomerium/Keycloak login, one test per persona, and assert exact skill visibility plus a denied `get_skill`. They need the stack running and Chromium installed (`npx playwright install chromium`):
+
+```sh
+docker compose up -d
+npm run test:e2e
+```
+
+Playwright starts and stops the Inspector itself (isolated state in a temp dir, nothing written to `~/.mcp-inspector`). Credentials are read from `.local/demo-users.json` at runtime. The first run is slow while `npx` fetches the Inspector. These tests are not part of `npm run test:ci`.
+
 ## Use it from a real agent
 
 Add the URL to any MCP client that supports remote OAuth servers, for example `.vscode/mcp.json` (included). More prompts to try are in [docs/DEMO_PROMPTS.md](docs/DEMO_PROMPTS.md).
