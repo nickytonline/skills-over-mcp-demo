@@ -58,11 +58,14 @@ The MCP endpoint is `https://skills.localhost.pomerium.io:8443/mcp`.
 npm run inspect
 ```
 
-1. Transport **Streamable HTTP**, URL `https://skills.localhost.pomerium.io:8443/mcp`, connection type **Via Proxy** (the script trusts the demo CA for the proxy).
-2. Open **Auth Settings** and run the OAuth flow. Sign in as `new-hire@example.com` with the password from `.local/credentials.txt`.
-3. **Tools → `list_skills`** shows the onboarder skills. Call `get_skill` with `skill://new-hire-onboarding/SKILL.md`.
-4. Try `skill://prod-deploy/SKILL.md`: it fails closed.
-5. Disconnect, clear the OAuth state, sign in as `developer@example.com`, and list again: now the prod skills appear and the onboarding skill is gone.
+Written against Inspector 2.18 (pinned in `npm run inspect`; the UI changes between releases).
+
+1. **Add Servers → + Add manually**. Transport `streamable-http`, name `skills`, URL `https://skills.localhost.pomerium.io:8443/mcp`.
+2. Open the server's **Settings → OAuth Settings** and set **Scopes** to `openid`. The Inspector sends an empty scope by default and Pomerium's dynamic client registration rejects that with HTTP 400.
+3. Turn the server's switch on. Sign in as `new-hire@example.com` with the password from `.local/credentials.txt`.
+4. **Tools → `list_skills`** shows the three onboarder skills. Run `get_skill` with `skill://new-hire-onboarding/SKILL.md`.
+5. Run `get_skill` with `skill://prod-deploy/SKILL.md`: it returns a tool error.
+6. Disconnect, **Clear OAuth**, sign out (below), connect again as `developer@example.com` and list again: now the prod skills appear and the onboarding skill is gone.
 
 Signing out between personas: visit `https://skills.localhost.pomerium.io:8443/.pomerium/sign_out`.
 
@@ -75,7 +78,7 @@ docker compose up -d
 npm run test:e2e
 ```
 
-Playwright starts and stops the Inspector itself (isolated state in a temp dir, nothing written to `~/.mcp-inspector`). Credentials are read from `.local/demo-users.json` at runtime. The first run is slow while `npx` fetches the Inspector. These tests are not part of `npm run test:ci`.
+Playwright starts and stops the Inspector itself (isolated state in a temp dir, nothing written to `~/.mcp-inspector`). Credentials are read from `.local/demo-users.json` at runtime. The first run is slow while `npx` fetches the Inspector, and port 6274 must be free. These tests are not part of `npm run test:ci`.
 
 ## Use it from a real agent
 
