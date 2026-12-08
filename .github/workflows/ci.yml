@@ -93,7 +93,10 @@ jobs:
           sudo apt-get install -y libnss3-tools
           curl -fsSL -o mkcert https://github.com/FiloSottile/mkcert/releases/download/v1.4.4/mkcert-v1.4.4-linux-amd64
           sudo install mkcert /usr/local/bin/mkcert
-          # Creates and trusts the local root CA (system store and NSS for Chromium)
+          # Chromium on Linux trusts the NSS database in ~/.pki/nssdb. mkcert only
+          # installs its root CA there when the database already exists.
+          mkdir -p "$HOME/.pki/nssdb"
+          certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password
           mkcert -install
 
       - name: Generate local demo credentials and certificates
