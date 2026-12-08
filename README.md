@@ -78,7 +78,7 @@ docker compose up -d
 npm run test:e2e
 ```
 
-Playwright starts and stops the Inspector itself (isolated state in a temp dir, nothing written to `~/.mcp-inspector`). Credentials are read from `.local/demo-users.json` at runtime. The first run is slow while `npx` fetches the Inspector, and port 6274 must be free. These tests are not part of `npm run test:ci`.
+Playwright starts and stops the Inspector itself (isolated state in a temp dir, nothing written to `~/.mcp-inspector`). A fifth test, `e2e/promotion.e2e.ts`, creates a throwaway `promotee@example.com` through the Keycloak admin API (using `KEYCLOAK_ADMIN_PASSWORD` from `.env`), moves it from `onboarder` to `developer`, signs out of Pomerium and back in, asserts the skill list changes accordingly, and always deletes the user afterwards. Credentials are read from `.local/demo-users.json` at runtime. The first run is slow while `npx` fetches the Inspector, and port 6274 must be free. These tests are not part of `npm run test:ci`.
 
 ## Use it from a real agent
 
