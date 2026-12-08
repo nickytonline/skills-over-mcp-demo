@@ -1,5 +1,5 @@
 {
-  "name": "skills-by-group-mcp",
+  "name": "skills-over-mcp-demo",
   "version": "1.0.0",
   "description": "Serve agent skills over a remote MCP server, filtered by each user's verified group claims (Keycloak + Pomerium demo)",
   "private": true,

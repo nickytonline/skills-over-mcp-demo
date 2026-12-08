@@ -1,4 +1,4 @@
-# skills-by-group-mcp
+# skills-over-mcp-demo
 
 Serve agent skills from a **remote MCP server** and let each person's **verified group claims** decide which skills their agent sees.
 

@@ -1,6 +1,6 @@
 # Contributor guide
 
-This project is a local Keycloak/Pomerium skills-by-group demo (onboarder and developer groups) based on the MIT TypeScript MCP template.
+This project is a local Keycloak/Pomerium skills-over-MCP demo (onboarder and developer groups) based on the MIT TypeScript MCP template.
 
 ## Architecture
 

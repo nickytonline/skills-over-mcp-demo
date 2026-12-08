@@ -1,4 +1,4 @@
-name: skills-by-group-demo
+name: skills-over-mcp-demo
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.4.7

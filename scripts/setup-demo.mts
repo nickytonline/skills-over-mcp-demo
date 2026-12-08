@@ -73,7 +73,7 @@ writeFileSync(
     {
       realm: "northstar",
       enabled: true,
-      displayName: "Northstar skills-by-group demo",
+      displayName: "Northstar skills-over-MCP demo",
       sslRequired: "none",
       registrationAllowed: false,
       resetPasswordAllowed: false,

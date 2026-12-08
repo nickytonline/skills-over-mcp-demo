@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "skills-by-group": {
+    "skills-over-mcp-demo": {
       "type": "http",
       "url": "https://skills.localhost.pomerium.io:8443/mcp",
       "tools": ["*"]
