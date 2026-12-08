@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { Schema } from "effect";
 
 export const MCP_URL = "https://skills.localhost.pomerium.io:8443/mcp";
@@ -19,7 +19,7 @@ interface AceHost {
   env?: { editor?: { getValue: () => string } };
 }
 
-function demoPassword() {
+export function demoPassword() {
   const parsed = JSON.parse(readFileSync(".local/demo-users.json", "utf8"));
 
   return Schema.decodeUnknownSync(demoCredentials)(parsed).password;
@@ -134,4 +134,17 @@ export async function clearOAuth(page: Page) {
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText(/^Connected/)).toHaveCount(0);
+}
+
+/** Ends the Pomerium session for the demo route in this browser context. */
+export async function signOutOfPomerium(context: BrowserContext) {
+  const page = await context.newPage();
+
+  try {
+    await page.goto(
+      "https://skills.localhost.pomerium.io:8443/.pomerium/sign_out",
+    );
+  } finally {
+    await page.close();
+  }
 }
