@@ -8,9 +8,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     strategy:
       matrix:
@@ -61,3 +66,63 @@ jobs:
 
       - name: Build Docker image
         run: docker build .
+
+  # Brings up the real Keycloak + Pomerium + MCP stack and proves that each
+  # persona sees only the skills its verified groups allow.
+  e2e:
+    runs-on: ubuntu-latest
+    needs: test-and-build
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install mkcert
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libnss3-tools
+          curl -fsSL -o mkcert https://github.com/FiloSottile/mkcert/releases/download/v1.4.4/mkcert-v1.4.4-linux-amd64
+          sudo install mkcert /usr/local/bin/mkcert
+
+      - name: Generate local demo credentials and certificates
+        run: npm run demo:setup -- --mkcert
+
+      - name: Start the demo stack
+        run: docker compose up --build -d --wait --wait-timeout 240
+
+      - name: Verify real login, PKCE, refresh and group filtering
+        run: npm run demo:verify
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run end-to-end tests through MCP Inspector
+        run: npm run test:e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+
+      - name: Stop the demo stack
+        if: always()
+        run: docker compose down -v
