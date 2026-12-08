@@ -1,6 +1,6 @@
 # Contributor guide
 
-This project is a local Keycloak/Pomerium group-skills demo based on the MIT TypeScript MCP template.
+This project is a local Keycloak/Pomerium skills-by-group demo (onboarder and developer groups) based on the MIT TypeScript MCP template.
 
 ## Architecture
 
@@ -12,7 +12,7 @@ This project is a local Keycloak/Pomerium group-skills demo based on the MIT Typ
 - `scripts/setup-demo.mts` generates ignored local credentials, Keycloak realm and certificates. Never embed credentials into tracked code.
 - `scripts/verify-demo.mts` drives real authorization-code login, PKCE, refresh and MCP acceptance tests. It loads local CA trust only for its process.
 - `docker-compose.yml` binds gateway/Keycloak only to loopback; never publish the MCP backend.
-- `skills/` contains shared and department bundles. See `docs/AGENT_SKILLS.md` for authoring invariants and `docs/DEMO_PROMPTS.md` for behavioral expectations.
+- `skills/` contains bundles whose `access` frontmatter lists the groups that may see them. See `docs/AGENT_SKILLS.md` for authoring invariants and `docs/DEMO_PROMPTS.md` for behavioral expectations.
 
 ## Commands
 
@@ -32,4 +32,4 @@ Do not run setup over existing generated credentials/data. Consult README before
 
 Use TypeScript ES modules, Effect schemas at untrusted boundaries, Vite+ formatting/lint/tests and the existing logger. Log method/request IDs, not raw tokens, cookies, credentials, user tool inputs or resource bytes. Genuine tool failures return `isError: true`; never claim external approval/writes occurred when returning advisory content.
 
-Preserve current and legacy MCP interoperability. Tests must cover empty no-group identities, multiple-group union, wrong department denials across all retrieval paths, server-instruction filtering, missing/malformed assertions, temporal/signature/issuer/audience validation and concurrent identity isolation. Never advertise public caches for user-dependent guidance.
+Preserve current and legacy MCP interoperability. Tests must cover empty no-group identities, multiple-group union, wrong group denials across all retrieval paths, server-instruction filtering, missing/malformed assertions, temporal/signature/issuer/audience validation and concurrent identity isolation. Never advertise public caches for user-dependent guidance.

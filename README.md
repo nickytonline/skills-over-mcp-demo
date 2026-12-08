@@ -1,0 +1,82 @@
+# skills-by-group-mcp
+
+Serve agent skills from a **remote MCP server** and let each person's **verified group claims** decide which skills their agent sees.
+
+A new hire and an existing developer use the same agent and the same MCP URL, but they don't need the same skills yet:
+
+| Login | Group claim | Skills the agent sees |
+| --- | --- | --- |
+| `new-hire@example.com` | `onboarder` | `new-hire-onboarding` ("finish this first"), `code-review`, `writing-tests` |
+| `developer@example.com` | `developer` | `prod-deploy`, `prod-debugging`, `code-review`, `writing-tests` |
+| `both@example.com` | `onboarder`, `developer` | all five (union) |
+| `nobody@example.com` | none | empty catalog |
+
+The new hire never sees `prod-deploy` or `prod-debugging`: they're not hidden by the prompt, they are absent from every MCP surface (tools, resources, the Skills extension, server instructions) and direct URI guesses fail.
+
+## How it works
+
+```
+agent ──OAuth──▶ Pomerium ──signed identity assertion──▶ MCP server
+                   │                                       (filters skills by groups)
+                   └── OIDC login ──▶ Keycloak (groups claim)
+```
+
+- **Keycloak** is the identity provider and puts `groups` in the token.
+- **Pomerium** is the MCP OAuth gateway. It handles dynamic client registration, PKCE and login, and forwards a signed JWT assertion to the server.
+- **The MCP server** verifies that assertion (pinned ES256 key, issuer, audience, expiry) and never trusts caller-supplied group headers. Each skill declares which groups may see it:
+
+```yaml
+---
+name: prod-deploy
+description: Deploy a Northstar service to production with ...
+access: [developer]
+---
+```
+
+See [docs/AGENT_SKILLS.md](docs/AGENT_SKILLS.md) for authoring rules and every retrieval surface.
+
+## Run it
+
+Requirements: Docker, Node 24+, [mkcert](https://github.com/FiloSottile/mkcert) (`brew install mkcert node@24`).
+
+```sh
+npm ci
+npm run demo:setup -- --mkcert   # generates local-only credentials, realm and certs in .local/
+docker compose up --build -d
+npm run demo:verify              # real login, PKCE, refresh and per-persona assertions
+cat .local/credentials.txt       # demo user password
+```
+
+The MCP endpoint is `https://skills.localhost.pomerium.io:8443/mcp`.
+
+`demo:setup` refuses to run over existing `.local/` data. To reset, `docker compose down -v`, delete `.local/` and `.env`, and run setup again.
+
+## Try it without spending tokens: MCP Inspector
+
+```sh
+npm run inspect
+```
+
+1. Transport **Streamable HTTP**, URL `https://skills.localhost.pomerium.io:8443/mcp`, connection type **Via Proxy** (the script trusts the demo CA for the proxy).
+2. Open **Auth Settings** and run the OAuth flow. Sign in as `new-hire@example.com` with the password from `.local/credentials.txt`.
+3. **Tools → `list_skills`** shows the onboarder skills. Call `get_skill` with `skill://new-hire-onboarding/SKILL.md`.
+4. Try `skill://prod-deploy/SKILL.md`: it fails closed.
+5. Disconnect, clear the OAuth state, sign in as `developer@example.com`, and list again: now the prod skills appear and the onboarding skill is gone.
+
+Signing out between personas: visit `https://skills.localhost.pomerium.io:8443/.pomerium/sign_out`.
+
+## Use it from a real agent
+
+Add the URL to any MCP client that supports remote OAuth servers, for example `.vscode/mcp.json` (included). More prompts to try are in [docs/DEMO_PROMPTS.md](docs/DEMO_PROMPTS.md).
+
+## Develop
+
+```sh
+npm run lint && npm run format:check && npm run build && npm run test:ci && npm run verify:skill-package
+```
+
+Based on [nickytonline/mcp-typescript-template](https://github.com/nickytonline/mcp-typescript-template) at `c36cc5e`. MIT licensed. All company material is fictional.
+
+## Local-only security notes
+
+Everything is bound to loopback with generated throwaway credentials. Never reuse them, never publish the MCP backend port, and never add a development identity bypass: the point of the demo is that groups come from a verified assertion.

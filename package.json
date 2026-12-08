@@ -20,9 +20,9 @@
     "verify:skill-package": "node scripts/verify-skill-package.mts",
     "demo:setup": "node scripts/setup-demo.mts",
     "demo:tls:mkcert": "node scripts/use-mkcert.mts",
-    "demo:repair:logout": "node scripts/repair-logout.mts",
     "demo:cert:bootstrap": "node scripts/bootstrap-cert.mts",
-    "demo:verify": "NODE_EXTRA_CA_CERTS=.local/ca.pem node scripts/verify-demo.mts"
+    "demo:verify": "NODE_EXTRA_CA_CERTS=.local/ca.pem node scripts/verify-demo.mts",
+    "inspect": "NODE_EXTRA_CA_CERTS=.local/ca.pem npx -y @modelcontextprotocol/inspector@latest"
   },
   "keywords": [
     "mcp",

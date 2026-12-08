@@ -372,7 +372,7 @@ describe("verified group authorization across every MCP surface", () => {
       cases.push(
         await new SignJWT({
           email: "x",
-          groups: variant === "groups" ? "onboarder" : ["finance"],
+          groups: variant === "groups" ? "onboarder" : ["onboarder"],
         })
           .setProtectedHeader({ alg: "ES256" })
           .setSubject("x")
