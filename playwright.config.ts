@@ -36,7 +36,7 @@ export default defineConfig({
     command: "npm run inspect",
     url: `http://127.0.0.1:${inspectorPort}`,
     reuseExistingServer: process.env.E2E_REUSE_INSPECTOR === "1",
-    timeout: 180_000,
+    timeout: 300_000,
     env: {
       MCP_INSPECTOR_API_TOKEN: process.env.E2E_INSPECTOR_TOKEN,
       MCP_AUTO_OPEN_ENABLED: "false",
