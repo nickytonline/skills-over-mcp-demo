@@ -1,5 +1,7 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import {
   Client,
@@ -243,6 +245,20 @@ describe("verified group authorization across every MCP surface", () => {
             `sha256:${createHash("sha256").update(content.text).digest("hex")}`,
           ).toBe(file.digest);
           expect(Buffer.byteLength(content.text)).toBe(file.size);
+
+          const source = new URL(file.uri);
+
+          expect(content.text).toBe(
+            readFileSync(
+              fileURLToPath(
+                new URL(
+                  `../skills/${source.hostname}${source.pathname}`,
+                  import.meta.url,
+                ),
+              ),
+              "utf8",
+            ),
+          );
         }
       }
     });
