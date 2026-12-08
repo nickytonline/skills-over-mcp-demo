@@ -150,3 +150,7 @@ test-results.json
 .vitest/
 /.local/
 /.env
+
+# Playwright
+playwright-report/
+test-results/
