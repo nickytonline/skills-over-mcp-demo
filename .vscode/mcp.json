@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "group-skills": {
+      "type": "http",
+      "url": "https://skills.localhost.pomerium.io:8443/mcp"
+    }
+  }
+}
