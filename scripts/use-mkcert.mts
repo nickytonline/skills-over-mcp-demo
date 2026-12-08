@@ -54,7 +54,9 @@ if (!process.argv.includes("--check")) {
       ["verify", "-CAfile", join(staging, "ca.pem"), join(staging, "tls.pem")],
       { stdio: "inherit" },
     );
-    chmodSync(join(staging, "tls-key.pem"), 0o600);
+    // Pomerium runs as another uid in the container; the 0700 .local directory
+    // still keeps other host users out.
+    chmodSync(join(staging, "tls-key.pem"), 0o644);
 
     for (const file of ["ca.pem", "tls.pem", "tls-key.pem"]) {
       renameSync(join(staging, file), join(root, file));

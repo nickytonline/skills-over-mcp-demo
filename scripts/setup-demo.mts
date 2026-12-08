@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
@@ -221,6 +221,13 @@ if (useMkcert) {
     "-extfile",
     `${root}/tls.ext`,
   ]);
+}
+
+// Containers read these bind-mounted files as other uids (Keycloak, Pomerium),
+// which fails on Linux with 0600. The 0700 .local directory still keeps other
+// host users out of them.
+for (const file of ["realm.json", "signing-private.pem", "tls-key.pem"]) {
+  chmodSync(`${root}/${file}`, 0o644);
 }
 
 process.stdout.write(
