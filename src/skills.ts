@@ -50,6 +50,8 @@ const AccessSchema = Schema.Array(Schema.Literals(GROUPS)).check(
   Schema.isMinLength(1),
 );
 
+const MetadataSchema = Schema.Struct({ groups: Schema.String });
+
 const MissingDirectory = Schema.Struct({
   code: Schema.Literal("ENOENT"),
 });
@@ -136,7 +138,13 @@ export function parseFrontmatter(document: string): SkillFrontmatter {
     "Skill frontmatter must include a 1-1024 character description",
   );
 
-  const access = Schema.decodeUnknownSync(AccessSchema)(parsed.success.access);
+  const metadata = Schema.decodeUnknownSync(MetadataSchema)(
+    parsed.success.metadata,
+  );
+
+  const access = Schema.decodeUnknownSync(AccessSchema)(
+    metadata.groups.split(/[\s,]+/).filter(Boolean),
+  );
 
   return { name, description, access };
 }

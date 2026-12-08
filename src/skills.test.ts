@@ -29,16 +29,22 @@ describe("skill catalog validation", () => {
   it("requires an explicit valid access rule and valid frontmatter", () => {
     expect(
       parseFrontmatter(
-        "---\r\nname: employee\r\ndescription: A skill\r\naccess: [developer]\r\n---\r\nbody",
+        "---\r\nname: employee\r\ndescription: A skill\r\nmetadata:\r\n  groups: developer\r\n---\r\nbody",
       ).access,
     ).toEqual(["developer"]);
+
+    expect(
+      parseFrontmatter(
+        "---\nname: employee\ndescription: A skill\nmetadata:\n  groups: onboarder developer\n---\nbody",
+      ).access,
+    ).toEqual(["onboarder", "developer"]);
 
     for (const text of [
       "body",
       "---\nname: employee\n---\nbody",
-      "---\nname: employee\ndescription: Skill\naccess: [admin]\n---\nbody",
+      "---\nname: employee\ndescription: Skill\nmetadata:\n  groups: admin\n---\nbody",
       "---\nname: employee\ndescription: Skill\n---\nbody",
-      "---\nname: employee\ndescription: Skill\naccess: []\n---\nbody",
+      '---\nname: employee\ndescription: Skill\nmetadata:\n  groups: ""\n---\nbody',
       "---\nname: employee\ndescription: Skill\naccess: developer\n---\nbody",
     ]) {
       expect(() => parseFrontmatter(text)).toThrow();
@@ -50,7 +56,7 @@ describe("skill catalog validation", () => {
     expect(() => loadSkillCatalog(root)).toThrow("must contain SKILL.md");
     writeFileSync(
       join(root, "employee", "SKILL.md"),
-      "---\nname: wrong\ndescription: Skill\naccess: [developer]\n---\nbody",
+      "---\nname: wrong\ndescription: Skill\nmetadata:\n  groups: developer\n---\nbody",
     );
     expect(() => loadSkillCatalog(root)).toThrow("must match");
     expect(() => loadSkillCatalog(join(root, "employee", "SKILL.md"))).toThrow(
@@ -62,7 +68,7 @@ describe("skill catalog validation", () => {
     const root = fixture();
     writeFileSync(
       join(root, "employee", "SKILL.md"),
-      "---\nname: employee\ndescription: Skill\naccess: [developer]\n---\nbody",
+      "---\nname: employee\ndescription: Skill\nmetadata:\n  groups: developer\n---\nbody",
     );
     writeFileSync(join(root, "employee", ".secret"), "private");
     symlinkSync("/etc/passwd", join(root, "employee", "outside.txt"));

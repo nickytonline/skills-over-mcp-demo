@@ -1,7 +1,8 @@
 ---
 name: code-review
 description: Review a change the way the Northstar team does, covering correctness, tests, security and clarity, with comments ranked by severity.
-access: [onboarder, developer]
+metadata:
+  groups: "onboarder developer"
 ---
 
 # Code review

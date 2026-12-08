@@ -1,7 +1,8 @@
 ---
 name: writing-tests
 description: Write tests the way the Northstar team does, with behavior-focused names, minimal mocking and one assertion focus per test.
-access: [onboarder, developer]
+metadata:
+  groups: "onboarder developer"
 ---
 
 # Writing tests

@@ -1,7 +1,8 @@
 ---
 name: prod-deploy
 description: Deploy a Northstar service to production with the standard pre-flight checks, canary rollout and rollback plan.
-access: [developer]
+metadata:
+  groups: "developer"
 ---
 
 # Production deploy

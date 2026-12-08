@@ -10,11 +10,12 @@ Create `skills/<name>/SKILL.md` with YAML frontmatter:
 ---
 name: prod-deploy
 description: Deploy a Northstar service to production with the standard pre-flight checks.
-access: [developer]
+metadata:
+  groups: "developer"
 ---
 ```
 
-`name` must match the directory, use lowercase letters/digits/single hyphens, and be 1-64 characters. `description` is 1-1024 characters. **`access` is mandatory**, with a non-empty list drawn from `onboarder`, `developer`. Unknown/missing access fails startup; a skill shared by everyone lists every group.
+`name` must match the directory, use lowercase letters/digits/single hyphens, and be 1-64 characters. `description` is 1-1024 characters. **`metadata.groups` is mandatory**: a space-separated list drawn from `onboarder`, `developer` (metadata is the only place the Agent Skills spec allows custom fields). Unknown or missing groups fail startup; a skill shared by everyone lists every group.
 
 Add non-hidden support files inside that directory. Refer to them by exact `skill://<name>/<path>` URIs and make the workflow load them before drafting an answer. Shared guidance must not refer to material for groups that cannot see it. Do not include real personal data, secrets, executable unreviewed downloads or claims that reading guidance changes an external system.
 

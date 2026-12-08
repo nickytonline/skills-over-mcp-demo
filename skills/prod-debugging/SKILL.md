@@ -1,7 +1,8 @@
 ---
 name: prod-debugging
 description: Investigate a production problem with a read-only, evidence-first workflow covering logs, metrics, recent deploys and a written timeline.
-access: [developer]
+metadata:
+  groups: "developer"
 ---
 
 # Production debugging

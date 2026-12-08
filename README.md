@@ -23,13 +23,14 @@ agent ──OAuth──▶ Pomerium ──signed identity assertion──▶ MCP
 
 - **Keycloak** is the identity provider and puts `groups` in the token.
 - **Pomerium** is the MCP OAuth gateway. It handles dynamic client registration, PKCE and login, and forwards a signed JWT assertion to the server.
-- **The MCP server** verifies that assertion (pinned ES256 key, issuer, audience, expiry) and never trusts caller-supplied group headers. Each skill declares which groups may see it:
+- **The MCP server** verifies that assertion (pinned ES256 key, issuer, audience, expiry) and never trusts caller-supplied group headers. Each skill declares which groups may see it in standard Agent Skills `metadata`, so every skill stays a valid Agent Skill:
 
 ```yaml
 ---
 name: prod-deploy
 description: Deploy a Northstar service to production with ...
-access: [developer]
+metadata:
+  groups: "developer"
 ---
 ```
 

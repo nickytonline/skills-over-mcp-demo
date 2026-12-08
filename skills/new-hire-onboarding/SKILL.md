@@ -1,7 +1,8 @@
 ---
 name: new-hire-onboarding
 description: Finish this first. Walk a new Northstar engineer through week-one setup (accounts, local environment, first pull request) before they get production skills.
-access: [onboarder]
+metadata:
+  groups: "onboarder"
 ---
 
 # New hire onboarding: finish this first
