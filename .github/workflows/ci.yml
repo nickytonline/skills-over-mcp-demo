@@ -93,6 +93,8 @@ jobs:
           sudo apt-get install -y libnss3-tools
           curl -fsSL -o mkcert https://github.com/FiloSottile/mkcert/releases/download/v1.4.4/mkcert-v1.4.4-linux-amd64
           sudo install mkcert /usr/local/bin/mkcert
+          # Creates and trusts the local root CA (system store and NSS for Chromium)
+          mkcert -install
 
       - name: Generate local demo credentials and certificates
         run: npm run demo:setup -- --mkcert
