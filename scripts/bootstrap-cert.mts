@@ -5,6 +5,7 @@ import {
   createPublicKey,
   X509Certificate,
 } from "node:crypto";
+import { DEMO_TLS_HOSTS } from "./demo-hosts.mts";
 
 const args = process.argv.slice(2);
 
@@ -63,10 +64,7 @@ if (existing) {
       ".local/tls.pem",
     ]);
 
-    for (const host of [
-      "skills.localhost.pomerium.io",
-      "authenticate.localhost.pomerium.io",
-    ]) {
+    for (const host of DEMO_TLS_HOSTS) {
       execFileSync("openssl", [
         "verify",
         "-CAfile",

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Production deploy runbook (fictional)</title>
+  </head>
+  <body>
+    <h1>Production deploy runbook (fictional)</h1>
+    <p>Restricted to the developer group by the gateway policy on <code>/devops/</code>.</p>
+
+    <h2>Pre-flight</h2>
+    <ol>
+      <li>CI is green on the commit being deployed</li>
+      <li>The change has been running on staging for at least 30 minutes</li>
+      <li>No active incident and no deploy freeze (check <code>#deploys</code>)</li>
+      <li>The previous production version is recorded for rollback</li>
+    </ol>
+
+    <h2>Rollout</h2>
+    <ol>
+      <li>Deploy to the canary (5% of traffic): <code>ship deploy &lt;service&gt; &lt;version&gt; --canary 5</code></li>
+      <li>Watch for 10 minutes: error rate under 1%, p95 latency within 20% of baseline</li>
+      <li>Promote to 50%, watch 10 minutes, then 100%</li>
+    </ol>
+
+    <h2>Rollback</h2>
+    <p><code>ship rollback &lt;service&gt; &lt;previous-version&gt;</code></p>
+    <p>Roll back first and investigate second if error rate or latency breaches the thresholds above.</p>
+  </body>
+</html>

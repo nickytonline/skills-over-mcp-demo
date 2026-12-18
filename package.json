@@ -1,7 +1,7 @@
 {
   "name": "skills-over-mcp-demo",
   "version": "1.0.0",
-  "description": "Serve agent skills over a remote MCP server, filtered by each user's verified group claims (Keycloak + Pomerium demo)",
+  "description": "A stateless, skills-only MCP server gated by verified JWT group claims, with a separately authorized downstream tool server (Keycloak + Pomerium demo)",
   "private": true,
   "type": "module",
   "main": "dist/index.js",

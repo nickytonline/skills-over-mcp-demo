@@ -1,7 +1,23 @@
 address: :8443
 runtime_flags:
   mcp_dynamic_client_registration: true
-mcp_allowed_client_id_domains: [vscode.dev]
+# Clients that identify themselves with a client ID metadata URL must come
+# from one of these domains (wildcards match one label). Clients using dynamic
+# client registration are not affected. Claude Code uses
+# https://claude.ai/oauth/claude-code-client-metadata.
+mcp_allowed_client_id_domains:
+  - claude.ai
+  - "*.claude.ai"
+  - claude.com
+  - "*.claude.com"
+  - vscode.dev
+  - "*.vscode.dev"
+  - chatgpt.com
+  - "*.chatgpt.com"
+  - openai.com
+  - "*.openai.com"
+  - cursor.com
+  - "*.cursor.com"
 authenticate_service_url: https://authenticate.localhost.pomerium.io:8443
 idp_provider: oidc
 idp_provider_url: http://keycloak.localhost.pomerium.io:8080/realms/northstar
@@ -29,3 +45,53 @@ routes:
           and:
             - domain:
                 is: example.com
+
+  # Internal docs the skills link to. The skill catalog only decides what the
+  # agent shows; if a /devops/ link leaks to someone outside the developer
+  # group, this route still refuses them. The more specific route comes first.
+  - from: https://docs.localhost.pomerium.io:8443
+    prefix: /devops/
+    to: http://docs:3000
+    name: Northstar docs (DevOps)
+    pass_identity_headers: true
+    policy:
+      - allow:
+          and:
+            - domain:
+                is: example.com
+            - claim/groups: developer
+  - from: https://docs.localhost.pomerium.io:8443
+    to: http://docs:3000
+    name: Northstar docs
+    pass_identity_headers: true
+    policy:
+      - allow:
+          and:
+            - domain:
+                is: example.com
+
+  # Downstream tools for the prod-deploy workflow. Hiding the prod-deploy skill
+  # from the new hire does not protect these tools, so this route has its own
+  # tool-level authorization: any employee may connect and call
+  # service_status, but deploy_service requires the developer group claim.
+  # To show the trap live, comment out the deny block and save: Pomerium
+  # reloads this file and the new hire's agent can call deploy_service again.
+  - from: https://deploy-tools.localhost.pomerium.io:8443
+    to: http://deploy-tools:3000
+    name: Northstar deploy tools
+    pass_identity_headers: true
+    mcp:
+      server:
+        path: /mcp
+        max_request_bytes: 65536
+    policy:
+      - allow:
+          and:
+            - domain:
+                is: example.com
+        deny:
+          and:
+            - mcp_tool:
+                is: deploy_service
+            - claim/groups:
+                exclude: developer

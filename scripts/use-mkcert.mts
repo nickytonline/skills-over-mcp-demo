@@ -9,6 +9,7 @@ import {
   rmSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { DEMO_TLS_HOSTS } from "./demo-hosts.mts";
 
 let caRoot: string;
 
@@ -43,8 +44,7 @@ if (!process.argv.includes("--check")) {
         join(staging, "tls.pem"),
         "-key-file",
         join(staging, "tls-key.pem"),
-        "skills.localhost.pomerium.io",
-        "authenticate.localhost.pomerium.io",
+        ...DEMO_TLS_HOSTS,
       ],
       { stdio: "inherit" },
     );
@@ -66,6 +66,6 @@ if (!process.argv.includes("--check")) {
   }
 
   process.stdout.write(
-    "Issued a two-host leaf using the existing mkcert CA. No trust changes, CA private-key copies, or credential changes. Recreate only Pomerium to reload bind-mounted certificates.\n",
+    "Issued a demo leaf for every gateway host using the existing mkcert CA. No trust changes, CA private-key copies, or credential changes. Recreate only Pomerium to reload bind-mounted certificates.\n",
   );
 }

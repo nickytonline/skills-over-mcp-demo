@@ -29,13 +29,20 @@ services:
         condition: service_healthy
       mcp:
         condition: service_healthy
+      deploy-tools:
+        condition: service_healthy
+      docs:
+        condition: service_healthy
+    # Mount the directory, not the file, so edits to config/pomerium.yaml
+    # reach the container and Pomerium hot-reloads the policy.
+    command: ["--config", "/pomerium/config/pomerium.yaml"]
     environment:
       SHARED_SECRET: ${POMERIUM_SHARED_SECRET:?Run npm run demo:setup first}
       COOKIE_SECRET: ${POMERIUM_COOKIE_SECRET:?Run npm run demo:setup first}
       IDP_CLIENT_SECRET: ${POMERIUM_IDP_CLIENT_SECRET:?Run npm run demo:setup first}
       SSL_CERT_FILE: /pomerium/local/ca.pem
     volumes:
-      - ./config/pomerium.yaml:/pomerium/config.yaml:ro
+      - ./config:/pomerium/config:ro
       - ./.local/signing-private.pem:/pomerium/local/signing-private.pem:ro
       - ./.local/tls.pem:/pomerium/local/tls.pem:ro
       - ./.local/tls-key.pem:/pomerium/local/tls-key.pem:ro
@@ -44,7 +51,11 @@ services:
       - "127.0.0.1:8443:8443"
     networks:
       demo:
-        aliases: [authenticate.localhost.pomerium.io, skills.localhost.pomerium.io]
+        aliases:
+          - authenticate.localhost.pomerium.io
+          - skills.localhost.pomerium.io
+          - deploy-tools.localhost.pomerium.io
+          - docs.localhost.pomerium.io
   mcp:
     build: .
     environment:
@@ -52,6 +63,45 @@ services:
       POMERIUM_PUBLIC_KEY_FILE: /run/identity/signing-public.pem
       POMERIUM_ISSUER: skills.localhost.pomerium.io
       POMERIUM_AUDIENCE: skills.localhost.pomerium.io
+    volumes:
+      - ./.local/signing-public.pem:/run/identity/signing-public.pem:ro
+    networks: [demo]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  deploy-tools:
+    build: .
+    command: ["node", "dist/deploy-tools.js"]
+    environment:
+      NODE_ENV: production
+      POMERIUM_PUBLIC_KEY_FILE: /run/identity/signing-public.pem
+      POMERIUM_ISSUER: deploy-tools.localhost.pomerium.io
+      POMERIUM_AUDIENCE: deploy-tools.localhost.pomerium.io
+    volumes:
+      - ./.local/signing-public.pem:/run/identity/signing-public.pem:ro
+    networks: [demo]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  # Fictional static docs. Not published; only reachable through Pomerium.
+  docs:
+    build: .
+    command: ["node", "dist/docs-site.js"]
+    environment:
+      NODE_ENV: production
+      POMERIUM_PUBLIC_KEY_FILE: /run/identity/signing-public.pem
+      POMERIUM_ISSUER: docs.localhost.pomerium.io
+      POMERIUM_AUDIENCE: docs.localhost.pomerium.io
     volumes:
       - ./.local/signing-public.pem:/run/identity/signing-public.pem:ro
     networks: [demo]

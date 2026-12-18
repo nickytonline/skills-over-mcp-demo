@@ -2,6 +2,7 @@ import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
+import { DEMO_TLS_HOSTS } from "./demo-hosts.mts";
 
 const root = resolve(".local");
 const useMkcert = process.argv.includes("--mkcert");
@@ -197,7 +198,7 @@ if (useMkcert) {
   writeFileSync(
     `${root}/tls.ext`,
     [
-      "subjectAltName=DNS:skills.localhost.pomerium.io,DNS:authenticate.localhost.pomerium.io",
+      `subjectAltName=${DEMO_TLS_HOSTS.map((host) => `DNS:${host}`).join(",")}`,
       "basicConstraints=CA:FALSE",
       "keyUsage=digitalSignature,keyEncipherment",
       "extendedKeyUsage=serverAuth",

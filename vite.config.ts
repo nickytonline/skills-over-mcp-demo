@@ -138,9 +138,12 @@ export default defineConfig(({ command: _command }) => ({
   // Build configuration
   build: {
     lib: {
-      entry: resolve(__dirname, "src/index.ts"),
-      name: "MCPTypescriptTemplate",
-      fileName: "index",
+      entry: {
+        index: resolve(__dirname, "src/index.ts"),
+        "deploy-tools": resolve(__dirname, "src/deploy-tools-main.ts"),
+        "docs-site": resolve(__dirname, "src/docs-site-main.ts"),
+      },
+      fileName: (_format, name) => `${name}.js`,
       formats: ["es"],
     },
     target: "node24",
