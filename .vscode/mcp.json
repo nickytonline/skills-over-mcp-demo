@@ -1,8 +1,12 @@
 {
   "servers": {
-    "skills-over-mcp-demo": {
+    "skills-demo-mcp": {
       "type": "http",
       "url": "https://skills.localhost.pomerium.io:8443/mcp"
+    },
+    "northstar-deploy-tools": {
+      "type": "http",
+      "url": "https://deploy-tools.localhost.pomerium.io:8443/mcp"
     }
   }
 }

@@ -23,28 +23,34 @@ Markdown, JSON, plain text and CSV are served as text with their matching MIME t
 
 ## Retrieval surfaces
 
-All runtime entry points receive the **same per-request filtered catalog** from a verified Pomerium identity:
+The server is skills-only: it registers no tools. All runtime entry points receive the **same per-request filtered catalog** from a verified Pomerium identity:
 
 | Surface | Behavior |
 | --- | --- |
-| `list_skills` tool | Available workflow manifests plus caller's verified email/groups |
-| `get_skill` tool | Text of an allowed SKILL.md; unauthorized/unknown URI gives `isError: true` |
-| `read_skill_file` tool | Allowed supporting text; unauthorized/unknown URI gives `isError: true` |
 | `skills/list` | Complete private manifest page with all allowed support files |
-| `skills/get` | Allowed SKILL.md manifest; unauthorized/unknown URI returns Invalid params |
-| `resources/list`, `resources/read` | Only allowed bundles and their supporting resources |
-| `server/discover`, legacy initialize instructions | Only allowed workflow URIs |
+| `skills/get` | Allowed SKILL.md manifest |
+| `resources/list` | Only allowed bundles and their supporting resources |
+| `resources/read` | Bytes of an allowed resource |
+| `server/discover`, legacy initialize instructions | Fallback for hosts without the Skills extension: only allowed `skill://` URIs |
+
+A denied URI and an unknown URI return the **same** error from `skills/get` and `resources/read`: one not-found code and message whose data echoes only the URI the caller sent. Never add a distinct "forbidden" error or message for hidden skills; that difference lets a caller enumerate the catalog.
 
 No optional directory-read endpoint is exposed. A defined `skills/list` cursor is rejected; this small catalog is one complete page. Manifests include every resource URI, raw byte size and SHA-256 digest. Exact map lookup prevents path traversal and arbitrary filesystem reads.
 
 ## Cache and trust
 
-HTTP responses are private/no-store. Skills results, resource reads and server/list discovery use zero TTL/private cache hints. Never change these to public just because the underlying disk catalog is static: the visible projection depends on identity.
+HTTP responses are private/no-store. Skills results, resource lists and reads, and server discovery use zero TTL/private cache hints. Never change these to public just because the underlying disk catalog is static: the visible projection depends on identity.
+
+Cache hints are advice to well-behaved clients, not access control. A client or proxy may ignore them, so every request is authorized again from its own verified assertion.
+
+## Skills are not tool authorization
+
+Hiding a skill hides guidance, not capability or the documents it links to. Link to sensitive runbooks on a site that enforces its own access (here the `/devops/` docs route) instead of bundling them; a leaked link must still fail for the wrong group. The `prod-deploy` skill describes `deploy_service`, which lives on a separate deploy-tools server that knows nothing about skills. If that server's route only checked "is an employee", the new hire's agent could call `deploy_service` without ever seeing the runbook. This demo authorizes the tool separately at the gateway with Pomerium's `mcp_tool` criterion (see `config/pomerium.yaml`). Keep skill visibility and tool permissions as two policies, and make sure a hidden skill never implies a protected tool.
 
 Digests establish consistency with this server's manifest, **not independent trust**. Hosts should preserve origin identity, review/approve guidance as appropriate and avoid sharing it across accounts/conversations. The service cannot retract material already delivered to an authorized identity.
 
-MCP Skills extension support and native host installation/activation are separate client capabilities. The ordinary tools intentionally let a local agent load instructions and perform a workflow without assuming automatic remote skill activation. Do not install all group bundles into a local host to simulate group authorization.
+MCP Skills extension support and native host installation/activation are separate client capabilities. This server assumes Skills extension support in the client; server instructions are the only fallback. Do not install all group bundles into a local host to simulate group authorization.
 
 ## Validation
 
-`npm run test:ci` tests all access paths, signed identity failures, private caching and resource integrity. `npm run verify:skill-package` compares source support files with `npm pack`; `.env` and `.local` are excluded. `npm run demo:verify` runs real Keycloak/Pomerium/SDK acceptance tests against Docker. See the root README for trust configuration, host limitations and local-only security caveats.
+`npm run test:ci` tests all access paths, identical denied/unknown errors, signed identity failures, private caching, resource integrity and the deploy-tools backend. `npm run verify:skill-package` compares source support files with `npm pack`; `.env` and `.local` are excluded. `npm run demo:verify` runs real Keycloak/Pomerium/SDK acceptance tests against Docker. See the root README for trust configuration, host limitations and local-only security caveats.
