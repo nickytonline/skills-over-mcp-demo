@@ -9,6 +9,7 @@ import {
 } from "@modelcontextprotocol/client";
 import { exportSPKI, generateKeyPair, SignJWT } from "jose";
 import { Schema } from "effect";
+import { parse as parseYaml } from "yaml";
 import { createApp } from "./app.ts";
 import { createIdentityVerifier } from "./identity.ts";
 
@@ -187,6 +188,7 @@ describe("verified group authorization across every MCP surface", () => {
           skills: Schema.Array(
             Schema.Struct({
               uri: Schema.String,
+              frontmatter: Schema.Unknown,
               resources: Schema.Array(
                 Schema.Struct({
                   uri: Schema.String,
@@ -205,6 +207,24 @@ describe("verified group authorization across every MCP surface", () => {
       expect(result.skills.map((skill) => new URL(skill.uri).hostname)).toEqual(
         names,
       );
+
+      // Hosts such as Claude Code refuse a skill whose listed frontmatter is not
+      // exactly the SKILL.md frontmatter, so it must be the file's own mapping.
+      for (const skill of result.skills) {
+        const text = readFileSync(
+          fileURLToPath(
+            new URL(
+              `../skills/${new URL(skill.uri).hostname}/SKILL.md`,
+              import.meta.url,
+            ),
+          ),
+          "utf8",
+        );
+
+        expect(skill.frontmatter).toEqual(
+          parseYaml(text.split(/^---\s*$/m)[1] ?? ""),
+        );
+      }
 
       // Skills-only: no fallback tools, so there is no tool surface to filter.
       expect(client.getServerCapabilities()?.tools).toBeUndefined();

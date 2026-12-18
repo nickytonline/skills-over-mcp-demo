@@ -8,7 +8,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { loadSkillCatalog, parseFrontmatter } from "./skills.ts";
+import { loadSkills, parseFrontmatter } from "./skills.ts";
 
 const roots: string[] = [];
 
@@ -53,13 +53,13 @@ describe("skill catalog validation", () => {
 
   it("fails startup on name mismatch, missing SKILL.md or unreadable root", () => {
     const root = fixture();
-    expect(() => loadSkillCatalog(root)).toThrow("must contain SKILL.md");
+    expect(() => loadSkills(root)).toThrow("must contain SKILL.md");
     writeFileSync(
       join(root, "employee", "SKILL.md"),
       "---\nname: wrong\ndescription: Skill\nmetadata:\n  groups: developer\n---\nbody",
     );
-    expect(() => loadSkillCatalog(root)).toThrow("must match");
-    expect(() => loadSkillCatalog(join(root, "employee", "SKILL.md"))).toThrow(
+    expect(() => loadSkills(root)).toThrow("must match");
+    expect(() => loadSkills(join(root, "employee", "SKILL.md"))).toThrow(
       "Unable to read",
     );
   });
@@ -72,8 +72,8 @@ describe("skill catalog validation", () => {
     );
     writeFileSync(join(root, "employee", ".secret"), "private");
     symlinkSync("/etc/passwd", join(root, "employee", "outside.txt"));
-    expect(loadSkillCatalog(root).files.size).toBe(1);
+    expect(loadSkills(root)[0]?.files).toHaveLength(1);
     writeFileSync(join(root, "employee", "bad.txt"), Buffer.from([0xff]));
-    expect(() => loadSkillCatalog(root)).toThrow("not valid UTF-8");
+    expect(() => loadSkills(root)).toThrow("not valid UTF-8");
   });
 });

@@ -11,7 +11,11 @@ import {
 } from "@modelcontextprotocol/server";
 import { Result, Schema } from "effect";
 import { parse as parseYaml } from "yaml";
-import { JsonObjectSchema, type JsonValue } from "./lib/json.ts";
+import {
+  JsonObjectSchema,
+  type JsonObject,
+  type JsonValue,
+} from "./lib/json.ts";
 import { toMcpSchema } from "./lib/mcp-schema.ts";
 import type { Identity } from "./identity.ts";
 
@@ -64,11 +68,13 @@ type SkillFrontmatter = {
   readonly name: string;
   readonly description: string;
   readonly access: readonly Group[];
+  /** The SKILL.md frontmatter mapping exactly as written; hosts compare it with the file. */
+  readonly fields: JsonObject;
 };
 
 type SkillEntry = {
   uri: string;
-  frontmatter: SkillFrontmatter;
+  frontmatter: JsonObject;
   resources: SkillResource[];
 };
 
@@ -84,6 +90,7 @@ type SkillFile = {
 
 type LoadedSkill = {
   entry: SkillEntry;
+  access: readonly Group[];
   files: SkillFile[];
 };
 
@@ -150,7 +157,7 @@ export function parseFrontmatter(document: string): SkillFrontmatter {
     metadata.groups.split(/[\s,]+/).filter(Boolean),
   );
 
-  return { name, description, access };
+  return { name, description, access, fields: parsed.success };
 }
 
 function mimeTypeFor(relativePath: string): string {
@@ -263,9 +270,10 @@ function loadSkill(directoryName: string, directory: string): LoadedSkill {
   return {
     entry: {
       uri: skillUri(directoryName, "SKILL.md"),
-      frontmatter,
+      frontmatter: frontmatter.fields,
       resources,
     },
+    access: frontmatter.access,
     files,
   };
 }
@@ -275,48 +283,39 @@ function isMissingDirectory(cause: unknown): boolean {
 }
 
 /** Reads `skills/`. A missing or empty directory means the server publishes no skills. */
-export function loadSkillCatalog(root: string): SkillCatalog {
+export function loadSkills(root: string): LoadedSkill[] {
   let directoryEntries;
 
   try {
     directoryEntries = readdirSync(root, { withFileTypes: true });
   } catch (error) {
     if (isMissingDirectory(error)) {
-      return { entries: [], files: new Map() };
+      return [];
     }
 
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`Unable to read skills directory ${root}: ${message}`);
   }
 
-  const skills = directoryEntries
+  return directoryEntries
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
     .sort((left, right) => left.name.localeCompare(right.name))
     .map((entry) => loadSkill(entry.name, join(root, entry.name)));
-
-  return {
-    entries: skills.map((skill) => skill.entry),
-    files: new Map(
-      skills.flatMap((skill) => skill.files.map((file) => [file.uri, file])),
-    ),
-  };
 }
 
-const catalog = loadSkillCatalog(skillsRoot);
+const allSkills = loadSkills(skillsRoot);
 
 export function authorizedCatalog(identity: Identity): SkillCatalog {
-  const entries = catalog.entries.filter((entry) =>
-    entry.frontmatter.access.some((group) => identity.groups.includes(group)),
+  const visible = allSkills.filter((skill) =>
+    skill.access.some((group) => identity.groups.includes(group)),
   );
 
-  const names = new Set(entries.map((entry) => entry.frontmatter.name));
-  const files = new Map<string, SkillFile>();
-
-  for (const [uri, file] of catalog.files) {
-    if (names.has(file.skillName)) files.set(uri, file);
-  }
-
-  return { entries, files };
+  return {
+    entries: visible.map((skill) => skill.entry),
+    files: new Map(
+      visible.flatMap((skill) => skill.files.map((file) => [file.uri, file])),
+    ),
+  };
 }
 
 const listSkillsParams = toMcpSchema(
