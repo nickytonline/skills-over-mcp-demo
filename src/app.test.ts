@@ -72,16 +72,25 @@ async function connect(groups: string[]) {
   return client;
 }
 
-async function rpc(assertion: string, method: string, params = {}) {
+async function rpc(
+  assertion: string,
+  method: string,
+  params: { uri?: string; cursor?: string } = {},
+) {
+  const headers = new Headers({
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream",
+    "x-pomerium-jwt-assertion": assertion,
+    "mcp-method": method,
+    "mcp-protocol-version": "2026-07-28",
+  });
+
+  // 2026-07-28 Streamable HTTP mirrors the target URI in Mcp-Name.
+  if (params.uri !== undefined) headers.set("mcp-name", params.uri);
+
   const response = await fetch(`${baseUrl}/mcp`, {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "x-pomerium-jwt-assertion": assertion,
-      "mcp-method": method,
-      "mcp-protocol-version": "2026-07-28",
-    },
+    headers,
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
@@ -116,7 +125,11 @@ async function rpc(assertion: string, method: string, params = {}) {
       Schema.Struct({
         result: Schema.optional(Schema.Unknown),
         error: Schema.optional(
-          Schema.Struct({ message: Schema.String, code: Schema.Number }),
+          Schema.Struct({
+            message: Schema.String,
+            code: Schema.Number,
+            data: Schema.optional(Schema.Unknown),
+          }),
         ),
       }),
       { onExcessProperty: "ignore" },
@@ -145,7 +158,7 @@ const departments = [
 
 describe("verified group authorization across every MCP surface", () => {
   for (const { groups, names } of departments) {
-    it(`filters discovery, tools, manifests and resources for ${groups.join("+") || "shared"}`, async () => {
+    it(`filters discovery, instructions, manifests and resources for ${groups.join("+") || "shared"}`, async () => {
       const client = await connect(groups);
       const discovery = await rpc(await token(groups), "server/discover");
       expect(discovery.response.headers.get("cache-control")).toBe(
@@ -193,17 +206,8 @@ describe("verified group authorization across every MCP surface", () => {
         names,
       );
 
-      const tools = await client.listTools();
-      expect(tools.tools.map((tool) => tool.name).sort()).toEqual([
-        "get_skill",
-        "list_skills",
-        "read_skill_file",
-      ]);
-
-      const toolList = await client.callTool({
-        name: "list_skills",
-        arguments: {},
-      });
+      // Skills-only: no fallback tools, so there is no tool surface to filter.
+      expect(client.getServerCapabilities()?.tools).toBeUndefined();
 
       for (const name of allSkills) {
         const allowed = names.includes(name);
@@ -213,17 +217,7 @@ describe("verified group authorization across every MCP surface", () => {
         expect(
           Boolean(client.getInstructions()?.includes(`skill://${name}/`)),
         ).toBe(allowed);
-        expect(JSON.stringify(toolList).includes(`skill://${name}/`)).toBe(
-          allowed,
-        );
         const uri = `skill://${name}/SKILL.md`;
-
-        const get = await client.callTool({
-          name: "get_skill",
-          arguments: { uri },
-        });
-
-        expect(Boolean(get.isError)).toBe(!allowed);
 
         const extensionGet = await rpc(await token(groups), "skills/get", {
           uri,
@@ -280,14 +274,58 @@ describe("verified group authorization across every MCP surface", () => {
       "file:///etc/passwd",
     ]) {
       await expect(dev.readResource({ uri })).rejects.toThrow();
-
-      const read = await dev.callTool({
-        name: "read_skill_file",
-        arguments: { uri },
-      });
-
-      expect(read.isError).toBe(true);
     }
+  });
+
+  it("returns identical errors for denied and unknown skill:// URIs", async () => {
+    const assertion = await token(["onboarder"]);
+
+    // Denied: these exist but belong to the developer group. Unknown: these
+    // do not exist anywhere. A caller must not be able to tell them apart.
+    const pairs = [
+      ["skill://prod-deploy/SKILL.md", "skill://no-such-skill/SKILL.md"],
+      [
+        "skill://prod-debugging/playbook.md",
+        "skill://prod-debugging/no-such-file.md",
+      ],
+      [
+        "skill://prod-debugging/playbook.md",
+        "skill://code-review/no-such-file.md",
+      ],
+    ];
+
+    for (const method of ["skills/get", "resources/read"]) {
+      for (const [denied, unknown] of pairs) {
+        if (method === "skills/get" && !denied.endsWith("/SKILL.md")) continue;
+
+        const [deniedResult, unknownResult] = await Promise.all([
+          rpc(assertion, method, { uri: denied }),
+          rpc(assertion, method, { uri: unknown }),
+        ]);
+
+        expect(deniedResult.response.status).toBe(
+          unknownResult.response.status,
+        );
+        // Same code and message; data only echoes the caller's own URI.
+        expect(unknownResult.body.error).toMatchObject({
+          message: "Resource not found",
+          data: { uri: unknown },
+        });
+        expect(deniedResult.body.error).toEqual({
+          ...unknownResult.body.error,
+          data: { uri: denied },
+        });
+      }
+    }
+  });
+
+  it("returns private, zero-TTL cache hints on resource reads", async () => {
+    const read = await rpc(await token(["developer"]), "resources/read", {
+      uri: "skill://prod-deploy/SKILL.md",
+    });
+
+    expect(read.body.error).toBeUndefined();
+    expect(read.body.result).toMatchObject({ cacheScope: "private", ttlMs: 0 });
   });
 
   it("isolates concurrent identities and accepts both current and 2025 MCP clients", async () => {

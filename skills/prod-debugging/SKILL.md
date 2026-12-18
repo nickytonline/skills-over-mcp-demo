@@ -7,7 +7,7 @@ metadata:
 
 # Production debugging
 
-Read `skill://prod-debugging/playbook.md` with `read_skill_file`, then guide the
+Read `skill://prod-debugging/playbook.md` with `resources/read`, then guide the
 engineer through the playbook for the symptom they describe.
 
 Stay read-only unless the engineer explicitly approves a change. Report only

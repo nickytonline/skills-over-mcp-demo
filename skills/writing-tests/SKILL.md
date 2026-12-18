@@ -7,7 +7,7 @@ metadata:
 
 # Writing tests
 
-Read `skill://writing-tests/conventions.md` with `read_skill_file`, then write or
+Read `skill://writing-tests/conventions.md` with `resources/read`, then write or
 improve tests for the code the engineer names, following those conventions.
 Run the tests if you have a shell tool and report the real result. If you cannot
 run them, say so.

@@ -7,7 +7,7 @@ metadata:
 
 # Code review
 
-Read `skill://code-review/guidelines.md` with `read_skill_file`, then review the
+Read `skill://code-review/guidelines.md` with `resources/read`, then review the
 diff or pull request the engineer names against it. Rank comments as
 **blocking**, **suggestion** or **nit**. Quote the code each comment is about.
 Do not approve or merge anything on the engineer's behalf.

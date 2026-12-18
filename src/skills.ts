@@ -6,7 +6,8 @@ import {
   type McpServer,
   ProtocolError,
   ProtocolErrorCode,
-  type ServerContext,
+  type Resource,
+  ResourceNotFoundError,
 } from "@modelcontextprotocol/server";
 import { Result, Schema } from "effect";
 import { parse as parseYaml } from "yaml";
@@ -14,7 +15,10 @@ import { JsonObjectSchema, type JsonValue } from "./lib/json.ts";
 import { toMcpSchema } from "./lib/mcp-schema.ts";
 import type { Identity } from "./identity.ts";
 
+// Cache hints are advice to well-behaved clients, never authorization: every
+// request is filtered again from its own verified identity.
 const CACHE_TTL_MS = 0;
+const PRIVATE = "private" as const;
 const MAX_SKILL_RESOURCES = 512;
 const MAX_SKILL_BYTES = 16_777_216;
 const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -315,46 +319,40 @@ export function authorizedCatalog(identity: Identity): SkillCatalog {
   return { entries, files };
 }
 
-export function skillGuidance(skillCatalog: SkillCatalog, uri: string) {
-  const file = skillCatalog.files.get(uri);
-
-  if (!file) throw invalidParams("Resource unavailable");
-
-  return { uri: file.uri, mimeType: file.mimeType, text: file.text };
-}
-
 const listSkillsParams = toMcpSchema(
   Schema.Struct({ cursor: Schema.optional(Schema.String) }),
 );
 
-const getSkillParams = toMcpSchema(Schema.Struct({ uri: Schema.String }));
+const uriParams = toMcpSchema(Schema.Struct({ uri: Schema.String }));
 
 function invalidParams(message: string): ProtocolError {
   return new ProtocolError(ProtocolErrorCode.InvalidParams, message);
 }
 
-function readResource(file: SkillFile, uri: URL) {
-  if (file.mimeType === "application/octet-stream") {
-    return {
-      contents: [
-        {
-          uri: uri.href,
+// Every not-found answer is built from the caller's own URI and nothing else,
+// so a skill that exists but is denied is indistinguishable from one that
+// does not exist. Changing this per case would let callers probe the catalog.
+function unavailable(uri: string): ResourceNotFoundError {
+  return new ResourceNotFoundError(uri, "Resource not found");
+}
+
+function readResource(file: SkillFile) {
+  const content =
+    file.mimeType === "application/octet-stream"
+      ? {
+          uri: file.uri,
           mimeType: file.mimeType,
           blob: file.bytes.toString("base64"),
-        },
-      ],
-    };
-  }
+        }
+      : { uri: file.uri, mimeType: file.mimeType, text: file.text };
 
-  return {
-    contents: [{ uri: uri.href, mimeType: file.mimeType, text: file.text }],
-  };
+  return { contents: [content], ttlMs: CACHE_TTL_MS, cacheScope: PRIVATE };
 }
 
 /**
- * Server instructions are a discovery fallback for clients that do not
- * implement the Skills extension. Reading a URI returns bytes; the host
- * decides whether to verify, approve, and load a skill.
+ * Server instructions are the discovery fallback for hosts that read
+ * instructions but do not yet surface the Skills extension. They name only
+ * this identity's skills, so they must be filtered like every other surface.
  */
 export function getSkillsInstructions(skillCatalog: SkillCatalog): string {
   const uris = skillCatalog.entries.map((entry) => entry.uri);
@@ -366,12 +364,14 @@ export function getSkillsInstructions(skillCatalog: SkillCatalog): string {
       ? uris[0]
       : `${uris.slice(0, -1).join(", ")} and ${uris[uris.length - 1]}`;
 
-  return `You have employee guidance at ${listed}. Use list_skills to discover permitted workflows, then get_skill with a skill URI to load its instructions. Read supporting skill:// files with read_skill_file or resources/read before performing the workflow. Produce the requested actionable draft from those materials; do not claim external actions occurred. Clients supporting the Skills extension can also use skills/list and skills/get. Guidance is private to this verified identity; never reuse another user's catalog. The host remains responsible for trust and approval before loading guidance.`;
+  return `This server publishes Agent Skills for the signed-in employee at ${listed}. Discover them with skills/list, load one with skills/get, and read its skill:// files with resources/read before performing the workflow. Produce the requested draft from those materials; do not claim external actions occurred. The catalog is private to this verified identity; never reuse it for another user. The host remains responsible for trust and approval before loading guidance.`;
 }
 
 /**
- * Publishes every skill directory under `skills/` and the stable Skills
- * extension methods. Directory reads are intentionally not advertised.
+ * Publishes one identity's filtered catalog over the Skills extension and
+ * resources. Handlers are set directly instead of through registerResource so
+ * that resources/read and skills/get share one not-found path. Directory reads
+ * are intentionally not advertised.
  */
 export function registerSkills(
   server: McpServer,
@@ -386,34 +386,50 @@ export function registerSkills(
     extensions: { "io.modelcontextprotocol/skills": {} },
   });
 
-  if (skillCatalog.files.size === 0) {
-    server.server.setRequestHandler(
-      "resources/list",
-      { params: listSkillsParams },
-      async () => ({ resources: [], ttlMs: 0, cacheScope: "private" }),
-    );
-    server.server.setRequestHandler(
-      "resources/read",
-      { params: getSkillParams },
-      async () => {
-        throw invalidParams("Resource unavailable");
-      },
-    );
-  }
+  server.server.setRequestHandler(
+    "resources/list",
+    { params: listSkillsParams },
+    async ({ cursor }) => {
+      if (cursor !== undefined) {
+        throw invalidParams("Unknown resources/list cursor");
+      }
 
-  for (const file of skillCatalog.files.values()) {
-    const isSkillFile = file.relativePath === "SKILL.md";
-    server.registerResource(
-      isSkillFile ? file.skillName : `${file.skillName}/${file.relativePath}`,
-      file.uri,
-      {
-        description: file.description,
-        mimeType: file.mimeType,
-        cacheHint: { ttlMs: CACHE_TTL_MS, cacheScope: "private" },
-      },
-      async (uri: URL, _ctx: ServerContext) => readResource(file, uri),
-    );
-  }
+      const resources = [...skillCatalog.files.values()].map((file) => {
+        const resource: Resource = {
+          uri: file.uri,
+          name:
+            file.relativePath === "SKILL.md"
+              ? file.skillName
+              : `${file.skillName}/${file.relativePath}`,
+          mimeType: file.mimeType,
+        };
+
+        if (file.description !== undefined) {
+          resource.description = file.description;
+        }
+
+        return resource;
+      });
+
+      return {
+        resources,
+        ttlMs: CACHE_TTL_MS,
+        cacheScope: PRIVATE,
+      };
+    },
+  );
+
+  server.server.setRequestHandler(
+    "resources/read",
+    { params: uriParams },
+    async ({ uri }) => {
+      const file = skillCatalog.files.get(uri);
+
+      if (!file) throw unavailable(uri);
+
+      return readResource(file);
+    },
+  );
 
   server.server.setRequestHandler(
     "skills/list",
@@ -428,26 +444,24 @@ export function registerSkills(
         resultType: "complete",
         skills: skillCatalog.entries,
         ttlMs: CACHE_TTL_MS,
-        cacheScope: "private",
+        cacheScope: PRIVATE,
       };
     },
   );
 
   server.server.setRequestHandler(
     "skills/get",
-    { params: getSkillParams },
+    { params: uriParams },
     async ({ uri }) => {
       const skill = entriesByUri.get(uri);
 
-      if (!skill) {
-        throw invalidParams("Skill unavailable");
-      }
+      if (!skill) throw unavailable(uri);
 
       return {
         resultType: "complete",
         skill,
         ttlMs: CACHE_TTL_MS,
-        cacheScope: "private",
+        cacheScope: PRIVATE,
       };
     },
   );
