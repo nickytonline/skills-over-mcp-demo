@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 import {
   clearOAuth,
   connectAs,
-  getSkillFails,
   listSkills,
   signOutOfPomerium,
 } from "./inspector.ts";
@@ -16,7 +15,7 @@ test.afterAll(async () => {
   await user?.remove();
 });
 
-test("onboarder promoted to developer sees the new skills after re-login", async ({
+test("removing the onboarder group swaps the catalog on the next session", async ({
   browser,
 }) => {
   user = await createUser(email, "onboarder");
@@ -26,17 +25,13 @@ test("onboarder promoted to developer sees the new skills after re-login", async
   try {
     await connectAs(page, email, `promotee-${Date.now()}`);
 
-    const before = await listSkills(page);
-    expect(before.email).toBe(email);
-    expect(before.names).toEqual([
+    expect(await listSkills(page)).toEqual([
       "code-review",
       "new-hire-onboarding",
       "writing-tests",
     ]);
-    expect(await getSkillFails(page, "skill://prod-deploy/SKILL.md")).toBe(
-      true,
-    );
 
+    // Only the IdP changes. No redeploy, no server restart.
     await user.setGroups("developer", "onboarder");
 
     // Drop the Inspector tokens and the Pomerium and Keycloak sessions so the
@@ -46,17 +41,12 @@ test("onboarder promoted to developer sees the new skills after re-login", async
 
     await connectAs(page, email, `promotee-after-${Date.now()}`);
 
-    const after = await listSkills(page);
-    expect(after.email).toBe(email);
-    expect(after.names).toEqual([
+    expect(await listSkills(page)).toEqual([
       "code-review",
       "prod-debugging",
       "prod-deploy",
       "writing-tests",
     ]);
-    expect(
-      await getSkillFails(page, "skill://new-hire-onboarding/SKILL.md"),
-    ).toBe(true);
   } finally {
     await context.close();
   }

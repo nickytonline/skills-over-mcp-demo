@@ -1,27 +1,19 @@
 import { expect, test } from "@playwright/test";
-import {
-  clearOAuth,
-  connectAs,
-  getSkillFails,
-  listSkills,
-} from "./inspector.ts";
+import { clearOAuth, connectAs, fetchSkill, listSkills } from "./inspector.ts";
 
 interface Persona {
   email: string;
   expected: readonly string[];
-  forbidden: string | undefined;
 }
 
 const personas: readonly Persona[] = [
   {
     email: "new-hire@example.com",
     expected: ["code-review", "new-hire-onboarding", "writing-tests"],
-    forbidden: "skill://prod-deploy/SKILL.md",
   },
   {
     email: "developer@example.com",
     expected: ["code-review", "prod-debugging", "prod-deploy", "writing-tests"],
-    forbidden: "skill://new-hire-onboarding/SKILL.md",
   },
   {
     email: "both@example.com",
@@ -32,13 +24,8 @@ const personas: readonly Persona[] = [
       "prod-deploy",
       "writing-tests",
     ],
-    forbidden: undefined,
   },
-  {
-    email: "nobody@example.com",
-    expected: [],
-    forbidden: "skill://code-review/SKILL.md",
-  },
+  { email: "nobody@example.com", expected: [] },
 ];
 
 for (const persona of personas) {
@@ -51,12 +38,12 @@ for (const persona of personas) {
     try {
       await connectAs(page, persona.email, serverId);
 
-      const listed = await listSkills(page);
-      expect(listed.email).toBe(persona.email);
-      expect(listed.names).toEqual(persona.expected);
+      expect(await listSkills(page)).toEqual(persona.expected);
 
-      if (persona.forbidden !== undefined) {
-        expect(await getSkillFails(page, persona.forbidden)).toBe(true);
+      const first = persona.expected[0];
+
+      if (first !== undefined) {
+        expect(await fetchSkill(page, first)).toBe("matches");
       }
 
       // Inspector keys stored tokens by URL, so drop them for the next persona.

@@ -4,16 +4,12 @@ import { Schema } from "effect";
 
 export const MCP_URL = "https://skills.localhost.pomerium.io:8443/mcp";
 
+export const DEPLOY_TOOLS_URL =
+  "https://deploy-tools.localhost.pomerium.io:8443/mcp";
+
 const demoCredentials = Schema.Struct({ password: Schema.String });
 
-const skillList = Schema.Struct({
-  identity: Schema.Struct({ email: Schema.String }),
-  skills: Schema.Array(
-    Schema.Struct({
-      frontmatter: Schema.Struct({ name: Schema.String }),
-    }),
-  ),
-});
+const SKILL_URI = /^skill:\/\/([a-z0-9-]+)\/SKILL\.md$/;
 
 interface AceHost {
   env?: { editor?: { getValue: () => string } };
@@ -36,10 +32,15 @@ function inspectorToken() {
 }
 
 /**
- * Adds the demo MCP server in the Inspector UI (Streamable HTTP), runs the
- * OAuth flow and signs in on the Keycloak form. Returns a handle for tools.
+ * Adds an MCP server in the Inspector UI (Streamable HTTP), runs the OAuth
+ * flow and signs in on the Keycloak form.
  */
-export async function connectAs(page: Page, email: string, serverId: string) {
+export async function connectAs(
+  page: Page,
+  email: string,
+  serverId: string,
+  url = MCP_URL,
+) {
   await page.goto(`/?MCP_INSPECTOR_API_TOKEN=${inspectorToken()}`);
 
   await page.getByRole("button", { name: "Add Servers" }).click();
@@ -48,7 +49,7 @@ export async function connectAs(page: Page, email: string, serverId: string) {
   await addDialog.getByLabel("Transport").click();
   await page.getByRole("option", { name: /streamable-http/ }).click();
   await addDialog.getByPlaceholder("my-server").fill(serverId);
-  await addDialog.getByPlaceholder("https://example.com/mcp").fill(MCP_URL);
+  await addDialog.getByPlaceholder("https://example.com/mcp").fill(url);
   await addDialog.getByRole("button", { name: "Add", exact: true }).click();
 
   const toggle = page.getByRole("switch", {
@@ -78,16 +79,37 @@ export async function connectAs(page: Page, email: string, serverId: string) {
   await page.getByRole("button", { name: "Sign In" }).click();
 
   await expect(page.getByText(/^Connected/).first()).toBeVisible();
-  await page.getByText("Tools", { exact: true }).first().click();
-  await expect(page.getByText("list_skills", { exact: true })).toBeVisible();
 }
 
-async function runTool(page: Page, tool: string) {
-  await page.getByText(tool, { exact: true }).click();
-  const runs = page.getByText(/^Run #\d+$/);
-  const before = await runs.count();
-  await page.getByRole("button", { name: "Execute Tool" }).click();
-  await expect(runs).toHaveCount(before + 1);
+/**
+ * Opens the Inspector's Skills screen (skills/list over the Skills extension)
+ * and returns the sorted names of the listed skills.
+ */
+export async function listSkills(page: Page) {
+  await page.getByText("Skills", { exact: true }).first().click();
+  const screen = page.getByTestId("skills-screen");
+  await expect(screen).toBeVisible();
+
+  const count = Number(await screen.getAttribute("data-skill-count"));
+  const uris = await screen.getByText(SKILL_URI).allTextContents();
+
+  expect(uris).toHaveLength(count);
+
+  return uris.map((uri) => SKILL_URI.exec(uri.trim())?.[1] ?? uri).sort();
+}
+
+/**
+ * Selects a listed skill and fetches it again with skills/get, returning the
+ * Inspector's verdict comparing it with the listed entry.
+ */
+export async function fetchSkill(page: Page, name: string) {
+  const screen = page.getByTestId("skills-screen");
+  await screen.getByText(`skill://${name}/SKILL.md`, { exact: true }).click();
+  await page.getByRole("button", { name: "Fetch with skills/get" }).click();
+  const result = page.getByTestId("skills-get-result");
+  await expect(result).toBeVisible();
+
+  return result.getAttribute("data-verdict");
 }
 
 async function resultText(page: Page) {
@@ -100,29 +122,38 @@ async function resultText(page: Page) {
     });
 }
 
-/** Calls `list_skills` and returns the signed-in email and sorted skill names. */
-export async function listSkills(page: Page) {
-  await runTool(page, "list_skills");
-  await expect(page.getByText("Tool Error")).toHaveCount(0);
-  const parsed = JSON.parse(await resultText(page));
-  const result = Schema.decodeUnknownSync(skillList)(parsed);
+/**
+ * Runs a tool from the Tools screen with string arguments. Returns whether
+ * the call failed (a tool error or a gateway denial) and the result text.
+ */
+export async function callTool(
+  page: Page,
+  tool: string,
+  args: Readonly<Record<string, string>>,
+) {
+  await page.getByText("Tools", { exact: true }).first().click();
+  await page.getByText(tool, { exact: true }).click();
 
-  return {
-    email: result.identity.email,
-    names: result.skills.map((skill) => skill.frontmatter.name).sort(),
-  };
-}
+  for (const [name, value] of Object.entries(args)) {
+    await page.getByLabel(new RegExp(`^${name}`)).fill(value);
+  }
 
-/** Calls `get_skill` for a URI and returns whether the tool reported an error. */
-export async function getSkillFails(page: Page, uri: string) {
-  await page.getByText("get_skill", { exact: true }).click();
-  await page.getByLabel(/^uri/).fill(uri);
   const runs = page.getByText(/^Run #\d+$/);
   const before = await runs.count();
   await page.getByRole("button", { name: "Execute Tool" }).click();
   await expect(runs).toHaveCount(before + 1);
 
-  return page.getByText("Tool Error").isVisible();
+  // A gateway denial or tool error opens a "Tool Call Failed" panel and
+  // leaves no result editor, so only read the editor after a success.
+  const failure = page.getByRole("heading", { name: "Tool Call Failed" });
+
+  if (await failure.isVisible()) {
+    const message = await page.getByRole("alert").first().innerText();
+
+    return { failed: true, text: message };
+  }
+
+  return { failed: false, text: await resultText(page) };
 }
 
 /** Drops stored OAuth tokens so the next persona signs in again. */

@@ -9,6 +9,8 @@ import {
 
 const origin = "https://skills.localhost.pomerium.io:8443";
 const endpoint = `${origin}/mcp`;
+const deployOrigin = "https://deploy-tools.localhost.pomerium.io:8443";
+const deployEndpoint = `${deployOrigin}/mcp`;
 const callback = "http://127.0.0.1:49158/callback";
 
 const credentials = Schema.decodeUnknownSync(
@@ -29,21 +31,30 @@ async function jsonResponse(response: Response) {
   return response.json();
 }
 
-const metadata = Schema.decodeUnknownSync(
-  Schema.Struct({
-    authorization_endpoint: Schema.String,
-    token_endpoint: Schema.String,
-    registration_endpoint: Schema.String,
-    code_challenge_methods_supported: Schema.Array(Schema.String),
-  }),
-  ignore,
-)(
-  await jsonResponse(
-    await fetch(`${origin}/.well-known/oauth-authorization-server`),
-  ),
-);
+const AuthorizationServerMetadata = Schema.Struct({
+  authorization_endpoint: Schema.String,
+  token_endpoint: Schema.String,
+  registration_endpoint: Schema.String,
+  code_challenge_methods_supported: Schema.Array(Schema.String),
+});
 
-assert(metadata.code_challenge_methods_supported.includes("S256"));
+async function authorizationServer(routeOrigin: string) {
+  const discovered = Schema.decodeUnknownSync(
+    AuthorizationServerMetadata,
+    ignore,
+  )(
+    await jsonResponse(
+      await fetch(`${routeOrigin}/.well-known/oauth-authorization-server`),
+    ),
+  );
+
+  assert(discovered.code_challenge_methods_supported.includes("S256"));
+
+  return discovered;
+}
+
+const metadata = await authorizationServer(origin);
+const deployMetadata = await authorizationServer(deployOrigin);
 
 type Cookie = {
   name: string;
@@ -63,6 +74,8 @@ class LoginBrowser {
     assert(
       [
         "skills.localhost.pomerium.io",
+        "deploy-tools.localhost.pomerium.io",
+        "docs.localhost.pomerium.io",
         "authenticate.localhost.pomerium.io",
         "keycloak.localhost.pomerium.io",
       ].includes(target.hostname),
@@ -154,13 +167,13 @@ class LoginBrowser {
   }
 }
 
-async function login(username: string) {
+async function login(username: string, server = metadata, resource = endpoint) {
   const registration = Schema.decodeUnknownSync(
     Schema.Struct({ client_id: Schema.String }),
     ignore,
   )(
     await jsonResponse(
-      await fetch(metadata.registration_endpoint, {
+      await fetch(server.registration_endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -176,7 +189,7 @@ async function login(username: string) {
 
   const verifier = randomBytes(32).toString("base64url");
   const state = randomBytes(16).toString("hex");
-  const auth = new URL(metadata.authorization_endpoint);
+  const auth = new URL(server.authorization_endpoint);
   auth.search = new URLSearchParams({
     response_type: "code",
     client_id: registration.client_id,
@@ -184,7 +197,7 @@ async function login(username: string) {
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256",
     state,
-    resource: endpoint,
+    resource,
   }).toString();
   const browser = new LoginBrowser();
   const page = await browser.follow(auth.href);
@@ -236,7 +249,7 @@ async function login(username: string) {
     ignore,
   )(
     await jsonResponse(
-      await fetch(metadata.token_endpoint, {
+      await fetch(server.token_endpoint, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
@@ -245,7 +258,7 @@ async function login(username: string) {
           client_id: registration.client_id,
           redirect_uri: callback,
           code_verifier: verifier,
-          resource: endpoint,
+          resource,
         }),
       }),
     ),
@@ -274,16 +287,25 @@ const expected = new Map([
   ["nobody@example.com", []],
 ]);
 
-async function rpc(accessToken: string, method: string, params = {}) {
+async function rpc(
+  accessToken: string,
+  method: string,
+  params: { uri?: string } = {},
+) {
+  const headers = new Headers({
+    authorization: `Bearer ${accessToken}`,
+    accept: "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-method": method,
+    "mcp-protocol-version": "2026-07-28",
+  });
+
+  // 2026-07-28 Streamable HTTP mirrors the target URI in Mcp-Name.
+  if (params.uri !== undefined) headers.set("mcp-name", params.uri);
+
   const response = await fetch(endpoint, {
     method: "POST",
-    headers: {
-      authorization: `Bearer ${accessToken}`,
-      accept: "application/json, text/event-stream",
-      "content-type": "application/json",
-      "mcp-method": method,
-      "mcp-protocol-version": "2026-07-28",
-    },
+    headers,
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
@@ -321,11 +343,136 @@ async function rpc(accessToken: string, method: string, params = {}) {
     Schema.Struct({
       result: Schema.optional(Schema.Unknown),
       error: Schema.optional(
-        Schema.Struct({ code: Schema.Number, message: Schema.String }),
+        Schema.Struct({
+          code: Schema.Number,
+          message: Schema.String,
+          data: Schema.optional(Schema.Unknown),
+        }),
       ),
     }),
     ignore,
   )(JSON.parse(data));
+}
+
+const deployers = new Set(["developer@example.com", "both@example.com"]);
+
+const docsOrigin = "https://docs.localhost.pomerium.io:8443";
+
+/**
+ * Signs in to the docs site in a fresh browser session, as a person clicking
+ * the runbook link would, and returns the HTTP status of the final page.
+ */
+async function docsStatus(username: string, path: string) {
+  const browser = new LoginBrowser();
+  const page = await browser.follow(`${docsOrigin}${path}`);
+  const html = await page.response.text();
+
+  const action = html
+    .match(/<form[^>]*action="([^"]+)"/)?.[1]
+    ?.replaceAll("&amp;", "&");
+
+  if (!action) throw new Error(`Expected Keycloak login form for ${path}`);
+
+  const signedIn = await browser.follow(new URL(action, page.url).href, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      username,
+      password: credentials.password,
+      credentialId: "",
+    }),
+  });
+
+  return signedIn.response.status;
+}
+
+/**
+ * The runbook link in the prod-deploy skill is gated by the docs route, not by
+ * the skill catalog: a leaked /devops/ link still fails for non-developers.
+ */
+async function docsCheck(username: string) {
+  const runbook = await docsStatus(
+    username,
+    "/devops/prod-deploy-runbook.html",
+  );
+
+  assert.equal(
+    runbook === 200,
+    deployers.has(username),
+    `${username} runbook link returned ${runbook}`,
+  );
+  assert.equal(await docsStatus(username, "/"), 200);
+
+  return runbook === 200;
+}
+
+const DeployResult = Schema.Struct({
+  dryRun: Schema.Literal(true),
+  requestedBy: Schema.String,
+});
+
+/**
+ * Skill AuthZ and tool AuthZ are separate. Every employee can reach the
+ * deploy-tools route and call service_status, but only the developer group may
+ * call deploy_service. The gateway enforces that with an mcp_tool policy; the
+ * backend never consults skill visibility. Returns whether deploy was allowed.
+ */
+async function deployToolCheck(username: string) {
+  const { tokens } = await login(username, deployMetadata, deployEndpoint);
+
+  const client = new Client(
+    { name: "deploy-tools-acceptance", version: "1.0.0" },
+    {},
+  );
+
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(deployEndpoint), {
+      requestInit: {
+        headers: { authorization: `Bearer ${tokens.access_token}` },
+      },
+    }),
+  );
+
+  try {
+    const status = await client.callTool({
+      name: "service_status",
+      arguments: { service: "shipment-planner" },
+    });
+
+    assert(!status.isError, "Every employee may call service_status");
+
+    const shouldAllow = deployers.has(username);
+    let allowed = false;
+
+    try {
+      const deploy = await client.callTool({
+        name: "deploy_service",
+        arguments: { service: "shipment-planner", version: "1.4.2" },
+      });
+
+      if (!deploy.isError) {
+        const result = Schema.decodeUnknownSync(
+          DeployResult,
+          ignore,
+        )(deploy.structuredContent);
+
+        assert.equal(result.requestedBy, username);
+        allowed = true;
+      }
+    } catch {
+      allowed = false;
+    }
+
+    assert.equal(
+      allowed,
+      shouldAllow,
+      `${username} deploy_service should be ${shouldAllow ? "allowed" : "denied"}`,
+    );
+
+    return allowed;
+  } finally {
+    await client.close();
+  }
 }
 
 const reports: string[] = [];
@@ -423,57 +570,6 @@ for (const username of credentials.users) {
         }),
       )(resourceListing.result),
     );
-    const list = await client.callTool({ name: "list_skills", arguments: {} });
-
-    const identity = Schema.decodeUnknownSync(
-      Schema.Struct({
-        identity: Schema.Struct({
-          email: Schema.String,
-          groups: Schema.Array(Schema.String),
-        }),
-      }),
-      ignore,
-    )(
-      list.structuredContent ??
-        JSON.parse(
-          Schema.decodeUnknownSync(
-            Schema.Struct({ text: Schema.String }),
-            ignore,
-          )(list.content[0]).text,
-        ),
-    );
-
-    assert.equal(identity.identity.email, username);
-
-    if (username === "developer@example.com") {
-      const guidance: { uri: string; text: string }[] = [];
-
-      for (const file of resources.resources) {
-        const tool = file.uri.endsWith("/SKILL.md")
-          ? "get_skill"
-          : "read_skill_file";
-
-        const result = await client.callTool({
-          name: tool,
-          arguments: { uri: file.uri },
-        });
-
-        assert(!result.isError);
-
-        const content = Schema.decodeUnknownSync(
-          Schema.Struct({ uri: Schema.String, text: Schema.String }),
-          ignore,
-        )(result.structuredContent);
-
-        guidance.push(content);
-      }
-
-      writeFileSync(
-        ".local/developer-tool-guidance.json",
-        JSON.stringify({ email: identity.identity.email, guidance }, null, 2),
-        { mode: 0o600 },
-      );
-    }
 
     for (const name of allSkills) {
       assert.equal(
@@ -490,14 +586,13 @@ for (const username of credentials.users) {
       });
 
       assert.equal(Boolean(extensionGet.error), !names.includes(name));
-
-      const get = await client.callTool({
-        name: "get_skill",
-        arguments: { uri: `skill://${name}/SKILL.md` },
-      });
-
-      assert.equal(Boolean(get.isError), !names.includes(name));
     }
+
+    assert.equal(
+      client.getServerCapabilities()?.tools,
+      undefined,
+      "The skills server must not expose tools",
+    );
 
     for (const file of resources.resources) {
       const read = await client.readResource({ uri: file.uri });
@@ -517,31 +612,40 @@ for (const username of credentials.users) {
         client.readResource({ uri: `skill://${hidden}/SKILL.md` }),
       );
 
-      const denied = await client.callTool({
-        name: "read_skill_file",
-        arguments: { uri: `skill://${hidden}/SKILL.md` },
-      });
+      // Denied and unknown URIs must be indistinguishable through the gateway.
+      for (const method of ["skills/get", "resources/read"]) {
+        const deniedUri: string = `skill://${hidden}/SKILL.md`;
+        const unknownUri = "skill://no-such-skill/SKILL.md";
 
-      assert.equal(denied.isError, true);
+        const denied = await rpc(tokens.access_token, method, {
+          uri: deniedUri,
+        });
+
+        const unknown = await rpc(tokens.access_token, method, {
+          uri: unknownUri,
+        });
+
+        assert(unknown.error);
+        assert.deepEqual(denied.error, {
+          ...unknown.error,
+          data: { uri: deniedUri },
+        });
+      }
 
       const supportFiles = new Map([
         ["new-hire-onboarding", "checklist.md"],
-        ["prod-deploy", "runbook.md"],
         ["prod-debugging", "playbook.md"],
         ["code-review", "guidelines.md"],
         ["writing-tests", "conventions.md"],
       ]);
 
-      const hiddenSupport = `skill://${hidden}/${supportFiles.get(hidden)}`;
+      const supportFile = supportFiles.get(hidden);
 
-      await assert.rejects(client.readResource({ uri: hiddenSupport }));
-
-      const supportDenied = await client.callTool({
-        name: "read_skill_file",
-        arguments: { uri: hiddenSupport },
-      });
-
-      assert.equal(supportDenied.isError, true);
+      if (supportFile !== undefined) {
+        await assert.rejects(
+          client.readResource({ uri: `skill://${hidden}/${supportFile}` }),
+        );
+      }
     }
 
     const refreshed = Schema.decodeUnknownSync(
@@ -563,8 +667,11 @@ for (const username of credentials.users) {
     );
 
     assert(refreshed.access_token);
+    const deployAllowed = await deployToolCheck(username);
+    const runbookAllowed = await docsCheck(username);
+
     reports.push(
-      `${username}: ${identity.identity.groups.join("+") || "no groups"} -> ${names.join(", ")}; denied other departments; OAuth/PKCE and refresh passed`,
+      `${username}: ${names.join(", ") || "no skills"}; denied and unknown URIs indistinguishable; runbook link ${runbookAllowed ? "opens" : "denied by gateway"}; deploy_service ${deployAllowed ? "allowed" : "denied by gateway"}; OAuth/PKCE and refresh passed`,
     );
     process.stdout.write(`${reports.at(-1)}\n`);
   } finally {
@@ -595,7 +702,7 @@ assert.equal(logout.response.status, 200);
 
 reports.push("Independent Pomerium -> Keycloak logout -> signed_out passed");
 
-const report = `# Local integration verification\n\nVerified ${new Date().toISOString()} against the running Docker Compose stack.\n\nReal Keycloak authorization-code login, Pomerium OAuth S256 PKCE and refresh, signed upstream assertion verification, SDK Streamable HTTP, spoofed assertion/group overwrite, unauthenticated/invalid-bearer rejection, filtered skills/list and skills/get, supporting resources and server discovery/instructions, tool retrieval, denied skill/support resource access and private/no-store caching through the gateway.\n\n${reports.map((line) => `- ${line}`).join("\n")}\n\nUnit tests additionally cover malformed/expired/wrong-key/absent assertions, temporal claims, absent/malformed groups, concurrent isolation, path traversal, resource integrity and catalog validation. This is not a VS Code or Copilot UI test and does not prove automatic remote skill activation in any host.\n`;
+const report = `# Local integration verification\n\nVerified ${new Date().toISOString()} against the running Docker Compose stack.\n\nReal Keycloak authorization-code login, Pomerium OAuth S256 PKCE and refresh, signed upstream assertion verification, SDK Streamable HTTP, spoofed assertion/group overwrite, unauthenticated/invalid-bearer rejection, filtered skills/list and skills/get, supporting resources and server discovery/instructions, no tool surface on the skills server, identical denied/unknown skill:// errors, denied skill/support resource access, private/no-store caching, group-gated runbook links on the docs site, and gateway mcp_tool authorization of deploy_service on the separate deploy-tools route.\n\n${reports.map((line) => `- ${line}`).join("\n")}\n\nUnit tests additionally cover malformed/expired/wrong-key/absent assertions, temporal claims, absent/malformed groups, concurrent isolation, path traversal, resource integrity and catalog validation. This is not an agent-host UI test and does not prove automatic remote skill activation in any host.\n`;
 
 writeFileSync(".local/verification.md", report);
 
