@@ -1,6 +1,6 @@
 # Group-authorized Agent Skills over MCP
 
-The runtime publishes only `skills/`. `.agents/skills/` contains inherited development guidance for editing the template, not employee skills.
+The runtime publishes only `skills/`. The [local Pomerium setup skill](../.agents/skills/pomerium-local/SKILL.md) in `.agents/skills/` helps an agent start and verify the demo from a checkout. It stays outside the employee catalog.
 
 ## Author a bundle
 

@@ -99,14 +99,8 @@ jobs:
           certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password
           mkcert -install
 
-      - name: Generate local demo credentials and certificates
-        run: npm run demo:setup -- --mkcert
-
-      - name: Start the demo stack
-        run: docker compose up --build -d --wait --wait-timeout 240
-
-      - name: Verify real login, PKCE, refresh and group filtering
-        run: npm run demo:verify
+      - name: Start and verify the demo with browser-trusted certificates
+        run: npm run demo:up -- --mkcert
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
@@ -114,19 +108,10 @@ jobs:
       - name: Run end-to-end tests through MCP Inspector
         run: npm run test:e2e
 
-      - name: Upload Playwright report
+      # Traces and screenshots may contain OAuth session data. Keep them on the runner.
+      - name: Show container status
         if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: |
-            playwright-report/
-            test-results/
-          if-no-files-found: ignore
-
-      - name: Show container logs
-        if: failure()
-        run: docker compose logs --no-color --tail 200
+        run: docker compose ps -a
 
       - name: Stop the demo stack
         if: always()

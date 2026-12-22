@@ -3,5 +3,11 @@ dist
 .local
 .env
 .git
+.agents
+.claude
+*.m4a
+docs/VIDEO_SHORT*.md
+playwright-report
+test-results
 test-results.json
 coverage

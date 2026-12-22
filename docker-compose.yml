@@ -23,7 +23,7 @@ services:
       timeout: 5s
       retries: 30
   pomerium:
-    image: pomerium/pomerium:v0.34.0
+    image: pomerium/pomerium:v0.34.4
     depends_on:
       keycloak:
         condition: service_healthy

@@ -19,6 +19,7 @@
     "format": "vp fmt \"src/**/*.ts\" \"scripts/**/*.mts\" \"e2e/**/*.ts\" playwright.config.ts",
     "format:check": "vp fmt --check \"src/**/*.ts\" \"scripts/**/*.mts\" \"e2e/**/*.ts\" playwright.config.ts",
     "verify:skill-package": "node scripts/verify-skill-package.mts",
+    "demo:up": "node scripts/start-demo.mts",
     "demo:setup": "node scripts/setup-demo.mts",
     "demo:tls:mkcert": "node scripts/use-mkcert.mts",
     "demo:cert:bootstrap": "node scripts/bootstrap-cert.mts",

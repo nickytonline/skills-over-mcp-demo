@@ -141,9 +141,10 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
-# Claude Code runtime files — only skills are committed
-.claude/*
-!.claude/skills
+# Local editor state and video production files
+/.claude/
+/*.m4a
+/docs/VIDEO_SHORT*.md
 
 # Test results
 test-results.json

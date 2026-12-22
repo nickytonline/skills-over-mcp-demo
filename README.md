@@ -1,6 +1,26 @@
-# skills-over-mcp-demo
+# Skills over MCP with Pomerium and Keycloak
 
-Serve Agent Skills from a **stateless, skills-only MCP server** and let each person's **verified JWT group claims** decide which skills their agent sees.
+Run two MCP servers behind Pomerium. One serves Agent Skills based on the signed-in user's groups. The other offers fictional deployment tools. Pomerium checks permission to call the tools separately.
+
+## Quick start
+
+From a fresh checkout, ask your coding agent **“Run the demo”** or run this command yourself.
+
+```sh
+npm run demo:up
+```
+
+Use Node.js 24 LTS (24.11 or later in the 24.x series, as in `mise.toml` and CI), npm, OpenSSL and a running Docker engine with Compose v2 or newer. Leave ports 8080 and 8443 free. The first run downloads packages and images. No model account, Pomerium source checkout or browser is required.
+
+The command installs dependencies on a fresh clone, creates local credentials and certificates once, starts five containers, then checks real logins against both MCP servers and the docs site. The verifier loads the generated CA for its own process. The [repository setup skill](.agents/skills/pomerium-local/SKILL.md) guides agents through this workflow.
+
+Look for **Integration passed** and the results in `.local/verification.md`. Run `npm run demo:verify` to repeat the checks against a running stack. Use `docker compose down` to stop it and keep the data.
+
+To follow the video, [connect Claude Code](#try-it-in-claude-code). To explore without a model account, use [MCP Inspector](#live-demo).
+
+If `npm ci` fails with `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`, check `node -v` and `npm ping` first. On macOS with Homebrew Node, if the system trusts the registry and `/etc/ssl/cert.pem` is the trusted CA bundle, try `npm_config_cafile=/etc/ssl/cert.pem npm run demo:up`. This keeps TLS verification enabled and applies to that invocation only.
+
+## What to expect
 
 A new hire and an existing developer use the same agent and the same MCP URL, but they don't need the same skills yet:
 
@@ -50,16 +70,16 @@ See [docs/AGENT_SKILLS.md](docs/AGENT_SKILLS.md) for authoring rules and every r
 | **Per-request identity and caching** | A shared server instance or module-level "current user" leaks one user's catalog to another under concurrency. `cacheScope: "private"` is treated as access control | `createMcpApp()` verifies the assertion before parsing the body and builds a new server per request inside `AsyncLocalStorage` (`src/http.ts`). Results carry `cacheScope: "private"`, `ttlMs: 0` and HTTP `private, no-store` as hints only; authorization is recomputed on every request. Concurrent isolation is tested |
 | **Skill AuthZ ≠ tool AuthZ** | Hiding the `prod-deploy` skill is assumed to stop the new hire from deploying, but the runbook link and the deploy tool live elsewhere and don't know about skills | Each downstream thing has its own gateway policy in `config/pomerium.yaml`: the docs route refuses `/devops/` without the `developer` claim, so a leaked runbook link still fails, and the deploy-tools route denies `deploy_service` with Pomerium's `mcp_tool` criterion. `src/deploy-tools.test.ts` shows the backend alone would accept the call |
 
-## Run it
+## Browser setup
 
-Requirements: Docker, Node 24+, [mkcert](https://github.com/FiloSottile/mkcert) (`brew install mkcert node@24`).
+For the Inspector or a browser, install [mkcert](https://github.com/FiloSottile/mkcert) and establish local CA trust with `mkcert -install` if you choose to trust its certificates on this machine. The quick start above makes no system trust changes.
+
+On a fresh checkout with an existing trusted mkcert CA, run `npm run demo:up -- --mkcert`. If you already ran the quick start, switch just the demo certificates and recreate the gateway.
 
 ```sh
-npm ci
-npm run demo:setup -- --mkcert   # generates local-only credentials, realm and certs in .local/
-docker compose up --build -d
-npm run demo:verify              # real login, PKCE, refresh and per-persona assertions
-cat .local/credentials.txt       # demo user password
+npm run demo:tls:mkcert
+docker compose up -d --force-recreate --no-deps pomerium
+npm run demo:verify
 ```
 
 | Endpoint | URL |
@@ -68,11 +88,49 @@ cat .local/credentials.txt       # demo user password
 | Deploy tools (MCP) | `https://deploy-tools.localhost.pomerium.io:8443/mcp` |
 | Docs (browser) | `https://docs.localhost.pomerium.io:8443/` |
 
-`demo:setup` refuses to run over existing `.local/` data. To reset, `docker compose down -v`, delete `.local/` and `.env`, and run setup again.
+Find the generated passwords in `.local/credentials.txt`. Keep this file private. If a hostname fails to resolve, check that the names in `scripts/demo-hosts.mts` and `keycloak.localhost.pomerium.io` resolve to loopback.
 
-Upgrading an existing checkout from before the deploy-tools server and docs site? Your certificate doesn't cover the new hosts yet. Run `npm run demo:tls:mkcert` to reissue it from the same mkcert CA (credentials and realm are unchanged), then `docker compose up --build -d`.
+### Reset local data
+
+Only reset if you intend to discard the imported Keycloak realm, group changes and credentials. Run `docker compose down -v` for the correct Compose project, remove `.local/` and `.env` from this checkout, then repeat the quick start. For routine restarts, `npm run demo:up` reuses the existing files.
+
+### Client support
 
 Your MCP client must support the Skills extension to discover skills. Server instructions are the one fallback: hosts that don't surface the extension still get instructions naming only that user's permitted `skill://` URIs, which they can read with `resources/read`.
+
+## Try it in Claude Code
+
+Use the local terminal on the machine running Docker. Check `claude --version` for [Claude Code 2.1.331 or newer with MCP skills enabled](https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers). Complete [Browser setup](#browser-setup) first so the OAuth browser can trust the gateway. Claude Code needs its own normal sign-in for chat.
+
+Open a **fresh terminal in the repo root**. Start the client in a separate, empty folder so it sees the remote catalog without reading all five skill files from the checkout. The registrations below apply only to that folder.
+
+```sh
+demo_root="$PWD"
+demo_client="$(mktemp -d)"
+cd "$demo_client" || exit 1
+export NODE_EXTRA_CA_CERTS="$demo_root/.local/ca.pem"
+claude mcp add --scope local --transport http skills-demo-mcp https://skills.localhost.pomerium.io:8443/mcp
+claude mcp add --scope local --transport http deploy-tools-demo-mcp https://deploy-tools.localhost.pomerium.io:8443/mcp
+claude
+```
+
+1. Open `/mcp` and authenticate **both** servers as `new-hire@example.com`. Use the generated password from the checkout’s `.local/credentials.txt` in the Keycloak browser form. Keep credentials out of chat.
+2. Open `/skills`. Under `skills-demo-mcp`, expect only `new-hire-onboarding`, `code-review` and `writing-tests`. Try `/skills-demo-mcp:new-hire-onboarding`. The skills server exposes zero tools by design.
+3. Try the [demo prompts](docs/DEMO_PROMPTS.md). The new hire cannot open the runbook or call `deploy_service`. These checks apply independently of skill discovery.
+4. To switch identities, exit Claude Code. In the same terminal, run `claude mcp logout skills-demo-mcp` and `claude mcp logout deploy-tools-demo-mcp`. [Sign out of Pomerium](https://skills.localhost.pomerium.io:8443/.pomerium/sign_out) in the same browser, then start a fresh `claude` session and authenticate both as `developer@example.com`. Expect four skills, including `prod-deploy` and `prod-debugging`.
+
+If both servers connect but the skills are missing, check your organization’s MCP skills policy and compare with `.local/verification.md`. Keep your normal OS profile for the client so it can use the system credential store.
+
+When finished, exit Claude Code and run these commands from the same client folder. Close that terminal to discard the session-specific CA setting.
+
+```sh
+claude mcp logout skills-demo-mcp
+claude mcp logout deploy-tools-demo-mcp
+claude mcp remove --scope local skills-demo-mcp
+claude mcp remove --scope local deploy-tools-demo-mcp
+cd "$demo_root"
+docker compose down
+```
 
 ## Live demo
 

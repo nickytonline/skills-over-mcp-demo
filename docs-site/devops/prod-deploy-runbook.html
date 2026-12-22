@@ -2,29 +2,61 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Production deploy runbook (fictional)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap"
+    />
+    <link rel="stylesheet" href="/assets/docs.css" />
   </head>
   <body>
-    <h1>Production deploy runbook (fictional)</h1>
-    <p>Restricted to the developer group by the gateway policy on <code>/devops/</code>.</p>
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Northstar</a>
+      <nav class="nav" aria-label="Docs sections">
+        <a href="/">Handbook</a>
+        <a href="#">Services</a>
+        <a href="#" aria-current="page">Runbooks</a>
+        <a href="#">On-call</a>
+      </nav>
+      <div class="search" aria-hidden="true">Search docs <kbd>⌘K</kbd></div>
+    </header>
 
-    <h2>Pre-flight</h2>
-    <ol>
-      <li>CI is green on the commit being deployed</li>
-      <li>The change has been running on staging for at least 30 minutes</li>
-      <li>No active incident and no deploy freeze (check <code>#deploys</code>)</li>
-      <li>The previous production version is recorded for rollback</li>
-    </ol>
+    <main>
+      <div class="crumbs"><a href="/">Handbook</a> / <a href="#">Runbooks</a> / Production deploy</div>
+      <h1>Production deploy runbook</h1>
+      <div class="meta">
+        <span class="badge">Restricted · developer group</span>
+        <span class="badge ok">Fictional</span>
+      </div>
+      <p class="lead">
+        Restricted to the developer group by the gateway policy on <code>/devops/</code>.
+      </p>
 
-    <h2>Rollout</h2>
-    <ol>
-      <li>Deploy to the canary (5% of traffic): <code>ship deploy &lt;service&gt; &lt;version&gt; --canary 5</code></li>
-      <li>Watch for 10 minutes: error rate under 1%, p95 latency within 20% of baseline</li>
-      <li>Promote to 50%, watch 10 minutes, then 100%</li>
-    </ol>
+      <h2>Pre-flight</h2>
+      <ol class="steps">
+        <li>CI is green on the commit being deployed</li>
+        <li>The change has been running on staging for at least 30 minutes</li>
+        <li>No active incident and no deploy freeze (check <code>#deploys</code>)</li>
+        <li>The previous production version is recorded for rollback</li>
+      </ol>
 
-    <h2>Rollback</h2>
-    <p><code>ship rollback &lt;service&gt; &lt;previous-version&gt;</code></p>
-    <p>Roll back first and investigate second if error rate or latency breaches the thresholds above.</p>
+      <h2>Rollout</h2>
+      <ol class="steps">
+        <li>Deploy to the canary (5% of traffic):<pre><code>ship deploy &lt;service&gt; &lt;version&gt; --canary 5</code></pre></li>
+        <li>Watch for 10 minutes: error rate under 1%, p95 latency within 20% of baseline</li>
+        <li>Promote to 50%, watch 10 minutes, then 100%</li>
+      </ol>
+
+      <h2>Rollback</h2>
+      <pre><code>ship rollback &lt;service&gt; &lt;previous-version&gt;</code></pre>
+      <p class="callout">
+        Roll back first and investigate second if error rate or latency breaches the thresholds above.
+      </p>
+    </main>
+
+    <footer>Northstar is a fictional company.</footer>
   </body>
 </html>

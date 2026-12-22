@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Schema } from "effect";
 import {
   Client,
@@ -25,7 +26,7 @@ const ignore = { onExcessProperty: "ignore" } as const;
 async function jsonResponse(response: Response) {
   if (!response.ok)
     throw new Error(
-      `HTTP ${response.status}: ${(await response.text()).slice(0, 200)}`,
+      `HTTP ${response.status} from ${new URL(response.url).origin}`,
     );
 
   return response.json();
@@ -38,15 +39,31 @@ const AuthorizationServerMetadata = Schema.Struct({
   code_challenge_methods_supported: Schema.Array(Schema.String),
 });
 
+// Compose waits for the upstream health checks, but the gateway may still
+// be loading its routes. Retry discovery only, before starting any login.
+async function discover(routeOrigin: string) {
+  const url = `${routeOrigin}/.well-known/oauth-authorization-server`;
+  const deadline = Date.now() + 45_000;
+
+  while (true) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+
+      if (response.status < 500 || Date.now() >= deadline) return response;
+      await response.body?.cancel();
+    } catch (error) {
+      if (Date.now() >= deadline) throw error;
+    }
+
+    await sleep(1000);
+  }
+}
+
 async function authorizationServer(routeOrigin: string) {
   const discovered = Schema.decodeUnknownSync(
     AuthorizationServerMetadata,
     ignore,
-  )(
-    await jsonResponse(
-      await fetch(`${routeOrigin}/.well-known/oauth-authorization-server`),
-    ),
-  );
+  )(await jsonResponse(await discover(routeOrigin)));
 
   assert(discovered.code_challenge_methods_supported.includes("S256"));
 
@@ -209,7 +226,7 @@ async function login(username: string, server = metadata, resource = endpoint) {
 
   if (!action)
     throw new Error(
-      `Expected Keycloak login form, got ${page.response.status} at ${new URL(page.url).pathname}: ${html.slice(0, 150)}`,
+      `Expected Keycloak login form, got HTTP ${page.response.status} at ${new URL(page.url).origin}`,
     );
   const actionUrl = new URL(action, page.url);
   assert.equal(actionUrl.hostname, "keycloak.localhost.pomerium.io");
@@ -228,7 +245,7 @@ async function login(username: string, server = metadata, resource = endpoint) {
 
   if (!redirect.href.startsWith(callback)) {
     throw new Error(
-      `OAuth login did not reach loopback callback: ${authorized.response.status} ${redirect.pathname}: ${(await authorized.response.text()).slice(0, 200)}`,
+      `OAuth login did not reach loopback callback: ${authorized.response.status} ${redirect.origin}`,
     );
   }
 

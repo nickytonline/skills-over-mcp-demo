@@ -2,6 +2,10 @@
 
 This project is a local Keycloak/Pomerium skills-over-MCP demo (onboarder and developer groups) based on the MIT TypeScript MCP template.
 
+## Run the demo
+
+For “run the demo”, follow [the local setup skill](.agents/skills/pomerium-local/SKILL.md) and run `npm run demo:up` from this checkout. It starts Docker Compose and verifies all four identities without changing system trust. Leave the stack running for the user. Keep generated credentials and tokens out of chat and version control.
+
 ## Architecture
 
 - `src/identity.ts` verifies pinned-key ES256 Pomerium assertions and required claims. Never add caller-supplied group/email headers or a development identity bypass.
@@ -13,7 +17,8 @@ This project is a local Keycloak/Pomerium skills-over-MCP demo (onboarder and de
 - `scripts/setup-demo.mts` generates ignored local credentials, Keycloak realm and certificates. Never embed credentials into tracked code.
 - `scripts/verify-demo.mts` drives real authorization-code login, PKCE, refresh and MCP acceptance tests. It loads local CA trust only for its process.
 - `docker-compose.yml` binds gateway/Keycloak only to loopback; never publish either MCP backend.
-- `skills/` contains bundles whose `access` frontmatter lists the groups that may see them. See `docs/AGENT_SKILLS.md` for authoring invariants and `docs/DEMO_PROMPTS.md` for behavioral expectations.
+- `src/docs-site.ts` serves fictional documentation after assertion verification. Pomerium restricts the `/devops/` route to developers.
+- `skills/` contains employee bundles. Each declares allowed groups in `metadata.groups` in its YAML frontmatter. Keep local setup guidance in `.agents/skills/`. See `docs/AGENT_SKILLS.md` for authoring rules and `docs/DEMO_PROMPTS.md` for expected behavior.
 
 ## Commands
 
@@ -24,9 +29,7 @@ npm run format:check
 npm run build
 npm run test:ci
 npm run verify:skill-package
-npm run demo:setup
-docker compose up --build -d
-npm run demo:verify
+npm run demo:up
 ```
 
 Do not run setup over existing generated credentials/data. Consult README before deliberately resetting local data. To use `npm run dev`, provide `POMERIUM_PUBLIC_KEY_FILE`, `POMERIUM_ISSUER`, `POMERIUM_AUDIENCE`; direct requests still need authentic signed assertions.

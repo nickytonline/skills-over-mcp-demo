@@ -2,13 +2,108 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Northstar engineering docs (fictional)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap"
+    />
+    <link rel="stylesheet" href="/assets/docs.css" />
   </head>
   <body>
-    <h1>Northstar engineering docs</h1>
-    <p>Fictional internal docs for the skills-over-MCP demo. Every employee can read this page.</p>
-    <ul>
-      <li><a href="/devops/prod-deploy-runbook.html">Production deploy runbook</a> (developer group only)</li>
-    </ul>
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Northstar</a>
+      <nav class="nav" aria-label="Docs sections">
+        <a href="/" aria-current="page">Handbook</a>
+        <a href="#">Services</a>
+        <a href="#">Runbooks</a>
+        <a href="#">On-call</a>
+      </nav>
+      <div class="search" aria-hidden="true">Search docs <kbd>⌘K</kbd></div>
+    </header>
+
+    <main>
+      <div class="eyebrow">Engineering</div>
+      <h1>Northstar engineering docs</h1>
+      <p class="lead">
+        Fictional internal docs for the skills-over-MCP demo. Every employee can read this page.
+      </p>
+
+      <div class="grid">
+        <a class="card" href="#">
+          <h3>Getting started</h3>
+          <p>Accounts, laptop setup and your first pull request.</p>
+        </a>
+        <a class="card" href="#">
+          <h3>Services</h3>
+          <p>Shipment planner, rate engine and the rest of the fleet.</p>
+        </a>
+        <a class="card featured" href="/devops/prod-deploy-runbook.html">
+          <h3>Production deploy runbook <span class="badge">developer group only</span></h3>
+          <p>Pre-flight checks, canary rollout and rollback.</p>
+        </a>
+        <a class="card" href="#">
+          <h3>On-call</h3>
+          <p>Rotations, paging and incident handoff.</p>
+        </a>
+        <a class="card" href="#">
+          <h3>Architecture</h3>
+          <p>How requests flow from the edge to each service.</p>
+        </a>
+        <a class="card" href="#">
+          <h3>Code review</h3>
+          <p>What reviewers look for and how comments are ranked.</p>
+        </a>
+      </div>
+
+      <div class="columns">
+        <section>
+          <h2>Recently updated</h2>
+          <ul class="updates">
+            <li>
+              <a href="#">Writing tests the Northstar way</a>
+              <span>Behavior-focused names, minimal mocking, one assertion focus per test.</span>
+              <time>2 days ago</time>
+            </li>
+            <li>
+              <a href="#">Week-one onboarding checklist</a>
+              <span>SSO and MFA first, then chat channels and repository access.</span>
+              <time>4 days ago</time>
+            </li>
+            <li>
+              <a href="#">Shipment planner: service overview</a>
+              <span>Owners, dashboards, dependencies and the 1.4 release notes.</span>
+              <time>1 week ago</time>
+            </li>
+            <li>
+              <a href="#">Incident review: rate engine latency</a>
+              <span>What happened, what we changed and the follow-up actions.</span>
+              <time>2 weeks ago</time>
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>Service health</h2>
+          <table class="health">
+            <thead>
+              <tr><th>Service</th><th>Version</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>shipment-planner</td><td><code>1.4.1</code></td><td><span class="dot ok"></span>Healthy</td></tr>
+              <tr><td>rate-engine</td><td><code>3.2.0</code></td><td><span class="dot ok"></span>Healthy</td></tr>
+              <tr><td>carrier-gateway</td><td><code>2.7.3</code></td><td><span class="dot warn"></span>Degraded</td></tr>
+              <tr><td>label-printer</td><td><code>0.9.8</code></td><td><span class="dot ok"></span>Healthy</td></tr>
+              <tr><td>notifications</td><td><code>5.1.2</code></td><td><span class="dot ok"></span>Healthy</td></tr>
+            </tbody>
+          </table>
+          <p class="note">On call this week: Platform team. Page with <code>/page platform</code>.</p>
+        </section>
+      </div>
+    </main>
+
+    <footer>Northstar is a fictional company. Links other than the runbook are placeholders.</footer>
   </body>
 </html>

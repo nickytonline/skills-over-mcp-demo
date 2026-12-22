@@ -1,6 +1,6 @@
-# Contributing to MCP TypeScript Template
+# Contributing to Skills over MCP
 
-Thank you for your interest in contributing!
+Start with the [quick start](README.md#quick-start). See [AGENTS.md](AGENTS.md) for the request flow and [skill authoring](docs/AGENT_SKILLS.md) for bundle rules.
 
 ## Code of Conduct
 
@@ -11,16 +11,16 @@ This project and everyone participating in it is governed by our [Code of Conduc
 1. Fork the repository
 2. Create a feature branch: `git checkout -b feature/your-feature-name`
 3. Make your changes
-4. Run the quality checks: `npm run lint && npm run format:check && npm run build`
-5. Submit a pull request
+4. Run the [development checks](README.md#develop). When changing login, policy or discovery, run `npm run demo:up` and the [browser tests](README.md#end-to-end-tests).
+5. Use Conventional Commits and submit a pull request describing the expected behavior for each affected identity.
 
 ## Reporting Issues
 
-When reporting issues, please include:
+Include the following details in a report.
 - Clear description of the problem
 - Steps to reproduce
 - Expected vs actual behavior
-- Error messages or logs if applicable
+- Relevant error messages with credentials, tokens, cookies and login URLs removed. Keep `.local/` and `.env` private.
 
 ## Questions?
 
